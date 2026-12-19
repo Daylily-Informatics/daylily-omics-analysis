@@ -308,7 +308,7 @@ def _tile_shard_merge_fixture(tmp_path: Path) -> tuple[Path, str, tuple[str, ...
         )
 
     sample_sheet = tmp_path / "SampleSheet.csv"
-    sample_sheet.write_text("[Header],\nRunName,EXAMPLE_RUN
+    sample_sheet.write_text("[Header],\nRunName,run\n", encoding="utf-8")
     lane_output = tmp_path / "lane_fastqs" / lane
     report_dir = lane_output / "Reports"
     return tile_root, lane, shards, sample_sheet, lane_output, report_dir
@@ -410,7 +410,7 @@ def test_lane_optional_bclconvert_samplesheet_generates_units_for_each_fastq_lan
             [
                 "[Header],",
                 "FileFormatVersion,2",
-                "RunName,EXAMPLE_RUN
+                "RunName,EXAMPLE_RUN",
                 "InstrumentPlatform,NovaSeqXSeries",
                 "",
                 "[Reads]",
@@ -525,7 +525,7 @@ def test_bclconvert_lane_samplesheet_injects_zero_barcode_mismatches(tmp_path: P
             [
                 "[Header],",
                 "FileFormatVersion,2",
-                "RunName,EXAMPLE_RUN
+                "RunName,run",
                 "",
                 "[Reads]",
                 "Read1Cycles,151",
@@ -574,7 +574,7 @@ def test_bclconvert_lane_samplesheet_strips_fastqc_metrics_setting(tmp_path: Pat
             [
                 "[Header],",
                 "FileFormatVersion,2",
-                "RunName,EXAMPLE_RUN
+                "RunName,run",
                 "",
                 "[Reads]",
                 "Read1Cycles,151",
