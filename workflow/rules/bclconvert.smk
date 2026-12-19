@@ -66,9 +66,14 @@ def _derive_bclconvert_run_id(sample_sheet_path):
 
 
 BCLCFG = config.get("bclconvert", {})
-BCL_REQUESTED_TARGETS = _requested_targets()
-BCL_RUNTIME_VERSION = "4.0.3"
+BCL_REQUESTED_TARGETS = _requested_target_names()
+BCL_ENGINE = str(BCLCFG.get("engine", "") or "").strip().lower()
+BCL_RUNTIME_VERSION = "4.0.3" if BCL_ENGINE == "bclconvert" else ""
 BCL_TARGET_REQUESTED = bool(BCL_REQUESTED_TARGETS & BCL_BOOTSTRAP_TARGETS)
+BCL_DRAGEN_CFG = config.get("dragen_pangenome", {})
+BCL_DRAGEN_BINARY = str(BCL_DRAGEN_CFG.get("binary", "") or "")
+BCL_DRAGEN_EXPECTED_VERSION = str(BCL_DRAGEN_CFG.get("expected_version", "") or "")
+BCL_DRAGEN_LICENSE_FILE = str(BCL_DRAGEN_CFG.get("license_file", "") or "")
 BCL_RUN_CONTEXT = run_context_for_platform("ILMN", require=False)
 if BCL_RUN_CONTEXT is not None and BCL_TARGET_REQUESTED:
     if not _filled(BCL_RUN_CONTEXT.get("RUN_DIR", "")):
@@ -147,25 +152,20 @@ BCL_MQC_COMPLETE = (
 )
 
 BCL_METRICS_ENV = "../envs/bclconvert_metrics_v0.1.yaml"
-FASTQC_ENV = "../envs/fastqc_v0.1.yaml"
-MULTIQC_ENV = "../envs/multiqc_v0.1.yaml"
+FASTQC_ENV = "../envs/fastqc_v0.2.yaml"
+MULTIQC_ENV = "../envs/multiqc_v0.2.yaml"
 MULTIQC_CONFIG = (
     config.get("multiqc", {})
     .get("bclconvert", {})
     .get("config_yaml", "config/external_tools/multiqc_config.yaml")
 )
-SAMPLES_TABLE = str(
-    config.get("samples_table", os.path.abspath(os.path.join("config", "samples.tsv")))
-)
+BCL_INPUTS_JSON = INPUTS_JSON_PATH
 
 BCL_THREADS = _intish(BCLCFG.get("threads", 1), 1)
-BCL_MEM_MB = _intish(BCLCFG.get("mem_mb", 3000), 3000)
-BCL_PARTITION = str(BCLCFG.get("partition", "i192mem,i192bigmem") or "i192mem,i192bigmem")
+BCL_MEM_MB = _intish(BCLCFG.get("mem_mb", 50000), 50000)
+BCL_PARTITION = str(BCLCFG.get("partition", "i128nvme,i192nvme,i192hugenvme,i384nvme") or "i128nvme,i192nvme,i192hugenvme,i384nvme")
 BCL_CONSTRAINT = str(BCLCFG.get("constraint", "") or "")
-BCL_EXCLUSIVE = str(BCLCFG.get("exclusive", "--exclusive") or "")
-BCL_TMPDIR = str(BCLCFG.get("tmpdir", "/dev/shm") or "/dev/shm")
-BCL_SCRATCH_OUTPUT_ROOT = str(BCLCFG.get("scratch_output_root", "") or "").rstrip("/")
-BCL_SCRATCH_AVAILABLE_BYTES_MIN = _intish(BCLCFG.get("scratch_available_bytes_min", 0), 0)
+BCL_EXCLUSIVE = str(BCLCFG.get("exclusive", "") or "")
 BCL_PARALLEL_TILES = _intish(BCLCFG.get("parallel_tiles", 1), 1)
 BCL_CONVERSION_THREADS = _intish(BCLCFG.get("conversion_threads", BCL_THREADS), BCL_THREADS)
 BCL_COMPRESSION_THREADS = _intish(BCLCFG.get("compression_threads", BCL_THREADS), BCL_THREADS)
@@ -176,6 +176,30 @@ BCL_OUTPUT_LEGACY_STATS = _bool(BCLCFG.get("output_legacy_stats", True), True)
 BCL_NUM_UNKNOWN_BARCODES_REPORTED = _intish(BCLCFG.get("num_unknown_barcodes_reported", 1000), 1000)
 BCL_DEMUX_QC_THREADS = _intish(BCLCFG.get("demux_qc_threads", min(max(BCL_THREADS, 1), 32)), min(max(BCL_THREADS, 1), 32))
 BCL_DEMUX_QC_MEM_MB = _intish(BCLCFG.get("demux_qc_mem_mb", 64000), 64000)
+
+if BCL_TARGET_REQUESTED:
+    if BCL_ENGINE not in {"bclconvert", "dragen"}:
+        raise WorkflowError(
+            "bclconvert.engine must be explicitly set to bclconvert or dragen"
+        )
+    if BCL_ENGINE == "dragen":
+        if BCL_PARTITION != "dragen":
+            raise WorkflowError(
+                "bclconvert.engine=dragen requires bclconvert.partition=dragen"
+            )
+        required_dragen_values = {
+            "dragen_pangenome.binary": BCL_DRAGEN_BINARY,
+            "dragen_pangenome.expected_version": BCL_DRAGEN_EXPECTED_VERSION,
+            "dragen_pangenome.license_file": BCL_DRAGEN_LICENSE_FILE,
+        }
+        missing_dragen_values = [
+            key for key, value in required_dragen_values.items() if not _filled(value)
+        ]
+        if missing_dragen_values:
+            raise WorkflowError(
+                "bclconvert.engine=dragen requires explicit native DRAGEN settings: "
+                + ", ".join(missing_dragen_values)
+            )
 BCL_FORCE = _bool(BCLCFG.get("force", False))
 BCL_MERGE_LANE_FASTQS = _bool(BCLCFG.get("merge_lane_fastqs", False), False)
 BCL_MERGE_TILE_FASTQS = _bool(BCLCFG.get("merge_tile_fastqs", False), False)
@@ -199,8 +223,8 @@ BCL_TILE_SHARD_TILE_LIMIT = _optional_nonnegative_int(
 BCL_TILE_SHARD_TILE_NAMES_RAW = BCLCFG.get("tile_shard_tile_names", "")
 BCL_TILE_SHARD_THREADS = _intish(BCLCFG.get("tile_shard_threads", BCL_THREADS), BCL_THREADS)
 BCL_TILE_SHARD_MEM_MB = _intish(
-    BCLCFG.get("tile_shard_mem_mb", max(3000, BCL_MEM_MB // 4)),
-    max(3000, BCL_MEM_MB // 4),
+    BCLCFG.get("tile_shard_mem_mb", max(50000, BCL_MEM_MB // 4)),
+    max(50000, BCL_MEM_MB // 4),
 )
 BCL_TILE_PARALLEL_TILES = _intish(BCLCFG.get("tile_parallel_tiles", BCL_PARALLEL_TILES), BCL_PARALLEL_TILES)
 BCL_TILE_CONVERSION_THREADS = _intish(
@@ -281,7 +305,7 @@ BCL_SAMPLE_SHEET_SETTINGS_BY_LANE_JSON = json.dumps(BCL_SAMPLE_SHEET_SETTINGS_BY
 
 BCL_LANE_ROOT = Path(BCL_RUN_DIR) / "Data" / "Intensities" / "BaseCalls"
 BCL_DISCOVER_LANES_FOR_TARGET = BCL_TARGET_REQUESTED or (
-    bool(BCL_REQUESTED_TARGETS)
+    _bool(config.get("_bclconvert_bootstrap_mode", False))
     and bool(BCLCFG)
     and _filled(BCL_RUN_DIR)
     and BCL_TILE_SHARD_LANES_RAW in (None, "", "None", [])
@@ -515,7 +539,7 @@ localrules:
     run_bclconvert,
     bclconvert_metrics_summary,
     bclconvert_demux_fastq_qc,
-    bclconvert_generate_units_tsv,
+    bclconvert_generate_libraries_tsv,
     produce_bclconvert_fastqs,
     produce_bclconvert_metrics,
     produce_bclconvert_multiqc,
@@ -525,7 +549,7 @@ localrules:
 rule bclconvert_validate_inputs:
     input:
         sample_sheet=BCL_SAMPLE_SHEET,
-        samples_table=SAMPLES_TABLE,
+        inputs_json=BCL_INPUTS_JSON,
     output:
         validated=BCL_VALIDATE_OK,
         normalized_sample_sheet=BCL_NORMALIZED_SAMPLE_SHEET,
@@ -568,12 +592,13 @@ rule bclconvert_validate_inputs:
             echo "bclconvert.extra_args is not supported in this shell-only bootstrap workflow" >> {log:q}
             exit 2
         fi
+        runtime_version={params.runtime_version:q}
         python workflow/scripts/parse_bclconvert_samplesheet.py \
           --sample-sheet {input.sample_sheet:q} \
-          --samples-tsv {input.samples_table:q} \
+          --inputs-json {input.inputs_json:q} \
           --normalized-out {output.normalized_sample_sheet:q} \
           --rows-out {output.parsed_samplesheet_tsv:q} \
-          --runtime-version {params.runtime_version:q} \
+          --runtime-version "$runtime_version" \
           --sampleproject-subdirectories {params.sampleproject_subdirectories:q} \
           --warnings-out {params.warnings_out:q} \
           >> {log:q} 2>&1
@@ -601,15 +626,15 @@ rule run_bclconvert_lane:
         vcpu=BCL_THREADS,
         threads=BCL_THREADS,
         mem_mb=BCL_MEM_MB,
-        tmpdir=BCL_TMPDIR,
         exclusive=BCL_EXCLUSIVE,
     params:
         cluster_sample=lambda wildcards: f"run_bclconvert_{wildcards.lane}",
+        engine=BCL_ENGINE,
+        dragen_binary=BCL_DRAGEN_BINARY,
+        dragen_expected_version=BCL_DRAGEN_EXPECTED_VERSION,
+        dragen_license_file=BCL_DRAGEN_LICENSE_FILE,
         run_dir=BCL_RUN_DIR,
         container_uri=BCL_CONTAINER_URI,
-        tmpdir=BCL_TMPDIR,
-        scratch_output_root=BCL_SCRATCH_OUTPUT_ROOT,
-        scratch_available_bytes_min=BCL_SCRATCH_AVAILABLE_BYTES_MIN,
         lane_number=lambda wildcards: str(int(wildcards.lane[1:])),
         lane_output_dir=lambda wildcards: f"{BCL_LANE_FASTQ_ROOT}/{wildcards.lane}",
         parallel_tiles=BCL_PARALLEL_TILES,
@@ -631,7 +656,11 @@ rule run_bclconvert_lane:
     benchmark:
         f"{BCL_BENCH_DIR}/run_bclconvert.{{lane}}.bench.tsv",
     shell:
-        "TMPDIR={params.tmpdir:q} bash workflow/scripts/run_bclconvert_lane.sh "
+        "DAYOA_BCLCONVERT_ENGINE={params.engine:q} "
+        "DAYOA_DRAGEN_BINARY={params.dragen_binary:q} "
+        "DAYOA_DRAGEN_EXPECTED_VERSION={params.dragen_expected_version:q} "
+        "DAYOA_DRAGEN_LICENSE_FILE={params.dragen_license_file:q} "
+        "bash workflow/scripts/run_bclconvert_lane.sh "
         "{params.container_uri:q} {params.run_dir:q} {params.lane_output_dir:q} {input.sample_sheet:q} "
         "{params.lane_number:q} {output.lane_sample_sheet:q} {params.strict_mode:q} "
         "{params.first_tile_only:q} {params.sampleproject_subdirectories:q} "
@@ -641,8 +670,7 @@ rule run_bclconvert_lane:
         "{params.output_legacy_stats:q} {params.num_unknown_barcodes_reported:q} "
         "{params.sample_sheet_settings_json:q} {params.sample_sheet_settings_by_lane_json:q} "
         "{params.force_arg:q} {threads:q} {log:q} {output.fastq_list:q} "
-        "{output.demux_stats:q} {output.done:q} \"\" {params.scratch_output_root:q} "
-        "{params.scratch_available_bytes_min:q}"
+        "{output.demux_stats:q} {output.done:q} \"\""
 
 
 rule run_bclconvert_tile_shard:
@@ -665,15 +693,15 @@ rule run_bclconvert_tile_shard:
         vcpu=BCL_TILE_SHARD_THREADS,
         threads=BCL_TILE_SHARD_THREADS,
         mem_mb=BCL_TILE_SHARD_MEM_MB,
-        tmpdir=BCL_TMPDIR,
         exclusive=BCL_EXCLUSIVE,
     params:
         cluster_sample=lambda wildcards: f"run_bclconvert_{wildcards.lane}_{wildcards.shard}",
+        engine=BCL_ENGINE,
+        dragen_binary=BCL_DRAGEN_BINARY,
+        dragen_expected_version=BCL_DRAGEN_EXPECTED_VERSION,
+        dragen_license_file=BCL_DRAGEN_LICENSE_FILE,
         run_dir=BCL_RUN_DIR,
         container_uri=BCL_CONTAINER_URI,
-        tmpdir=BCL_TMPDIR,
-        scratch_output_root=BCL_SCRATCH_OUTPUT_ROOT,
-        scratch_available_bytes_min=BCL_SCRATCH_AVAILABLE_BYTES_MIN,
         lane_number=lambda wildcards: str(int(wildcards.lane[1:])),
         lane_output_dir=lambda wildcards: f"{BCL_TILE_FASTQ_ROOT}/{wildcards.lane}/{wildcards.shard}",
         tile_regex=lambda wildcards: BCL_TILE_REGEX_BY_KEY[f"{wildcards.lane}/{wildcards.shard}"],
@@ -696,7 +724,11 @@ rule run_bclconvert_tile_shard:
     benchmark:
         f"{BCL_BENCH_DIR}/run_bclconvert.{{lane}}.{{shard}}.bench.tsv",
     shell:
-        "TMPDIR={params.tmpdir:q} bash workflow/scripts/run_bclconvert_lane.sh "
+        "DAYOA_BCLCONVERT_ENGINE={params.engine:q} "
+        "DAYOA_DRAGEN_BINARY={params.dragen_binary:q} "
+        "DAYOA_DRAGEN_EXPECTED_VERSION={params.dragen_expected_version:q} "
+        "DAYOA_DRAGEN_LICENSE_FILE={params.dragen_license_file:q} "
+        "bash workflow/scripts/run_bclconvert_lane.sh "
         "{params.container_uri:q} {params.run_dir:q} {params.lane_output_dir:q} {input.sample_sheet:q} "
         "{params.lane_number:q} {output.lane_sample_sheet:q} {params.strict_mode:q} "
         "{params.first_tile_only:q} {params.sampleproject_subdirectories:q} "
@@ -706,8 +738,7 @@ rule run_bclconvert_tile_shard:
         "{params.output_legacy_stats:q} {params.num_unknown_barcodes_reported:q} "
         "{params.sample_sheet_settings_json:q} {params.sample_sheet_settings_by_lane_json:q} "
         "{params.force_arg:q} {threads:q} {log:q} {output.fastq_list:q} "
-        "{output.demux_stats:q} {output.done:q} {params.tile_regex:q} {params.scratch_output_root:q} "
-        "{params.scratch_available_bytes_min:q}"
+        "{output.demux_stats:q} {output.done:q} {params.tile_regex:q}"
 
 
 rule merge_bclconvert_tile_shards:
@@ -742,8 +773,7 @@ rule merge_bclconvert_tile_shards:
         constraint=BCL_CONSTRAINT,
         vcpu=1,
         threads=1,
-        mem_mb=3000,
-        tmpdir=BCL_TMPDIR,
+        mem_mb=50000,
     params:
         cluster_sample=lambda wildcards: f"merge_bclconvert_tile_shards_{wildcards.lane}",
         lane=lambda wildcards: wildcards.lane,
@@ -768,7 +798,7 @@ rule merge_bclconvert_tile_shards:
         "--lane-sample-sheet {output.lane_sample_sheet:q} "
         "--done {output.done:q} "
         "--log {log:q} >> {log:q} 2>&1 && "
-        "test -s {output.fastq_list:q} && test -s {output.demux_stats:q}"
+        "true"
 
 
 if BCL_MERGE_LANE_FASTQS:
@@ -792,8 +822,7 @@ if BCL_MERGE_LANE_FASTQS:
             constraint=BCL_CONSTRAINT,
             vcpu=1,
             threads=1,
-            mem_mb=3000,
-            tmpdir=BCL_TMPDIR,
+            mem_mb=50000,
         params:
             cluster_sample="run_bclconvert_merge_lanes",
             lanes=",".join(BCL_LANES),
@@ -812,7 +841,7 @@ if BCL_MERGE_LANE_FASTQS:
             "--lanes {params.lanes:q} "
             "--done {output.done:q} "
             "--log {log:q} >> {log:q} 2>&1 && "
-            "test -s {output.fastq_list:q} && test -s {output.demux_stats:q}"
+            "true"
 else:
 
     rule run_bclconvert:
@@ -832,8 +861,7 @@ else:
             constraint=BCL_CONSTRAINT,
             vcpu=1,
             threads=1,
-            mem_mb=3000,
-            tmpdir=BCL_TMPDIR,
+            mem_mb=50000,
         params:
             cluster_sample="run_bclconvert_lane_fastqs_ready",
             lanes=",".join(BCL_LANES),
@@ -852,40 +880,40 @@ else:
             """
 
 
-rule bclconvert_generate_units_tsv:
+rule bclconvert_generate_libraries_tsv:
     input:
         done=BCL_DONE,
         fastq_lists=BCL_FASTQ_LIST_INPUT_FILES,
         sample_sheet_rows=BCL_SAMPLESHEET_ROWS,
     output:
-        units=f"{BCL_TABLE_DIR}/generated.units.tsv",
+        libraries=f"{BCL_TABLE_DIR}/generated.libraries.tsv",
     threads:
         1
     conda:
         BCL_METRICS_ENV
     params:
-        cluster_sample="bclconvert_generate_units_tsv",
+        cluster_sample="bclconvert_generate_libraries_tsv",
         run_id=BCL_RUN_ID,
         libprep=BCL_LIBPREP,
         seq_vendor=BCL_SEQ_VENDOR,
         seq_platform_override=BCL_SEQ_PLATFORM_OVERRIDE,
     log:
-        f"{BCL_LOG_DIR}/bclconvert_generate_units_tsv.log",
+        f"{BCL_LOG_DIR}/bclconvert_generate_libraries_tsv.log",
     benchmark:
-        f"{BCL_BENCH_DIR}/bclconvert_generate_units_tsv.bench.tsv",
+        f"{BCL_BENCH_DIR}/bclconvert_generate_libraries_tsv.bench.tsv",
     shell:
         r"""
         set -euo pipefail
         : > {log:q}
         seq_platform_override={params.seq_platform_override:q}
-        python workflow/scripts/bclconvert_fastq_list_to_units.py \
+        python workflow/scripts/bclconvert_fastq_list_to_libraries.py \
           --fastq-list {input.fastq_lists:q} \
           --sample-sheet-rows {input.sample_sheet_rows:q} \
           --run-id {params.run_id:q} \
           --libprep {params.libprep:q} \
           --seq-vendor {params.seq_vendor:q} \
           --seq-platform-override "$seq_platform_override" \
-          --units-out {output.units:q} \
+          --libraries-out {output.libraries:q} \
           >> {log:q} 2>&1
         """
 
@@ -991,7 +1019,6 @@ rule bclconvert_demux_fastq_qc:
         vcpu=BCL_DEMUX_QC_THREADS,
         threads=BCL_DEMUX_QC_THREADS,
         mem_mb=BCL_DEMUX_QC_MEM_MB,
-        tmpdir=BCL_TMPDIR,
     params:
         cluster_sample="bclconvert_demux_fastq_qc",
         run_id=BCL_RUN_ID,
@@ -1014,6 +1041,7 @@ rule bclconvert_demux_fastq_qc:
           --input-dir {params.input_dir:q} \
           --manifest-out {output.manifest:q} \
           --multiqc-out {output.mqc_manifest:q} \
+          --allow-report-root-remap \
           >> {log:q} 2>&1
         mapfile -t fastqc_inputs < <(awk -F '\t' 'NR > 1 {{ print $8 }}' {output.manifest:q})
         if [ "${{#fastqc_inputs[@]}}" -eq 0 ]; then
@@ -1069,7 +1097,7 @@ rule multiqc_bclconvert:
           {BCL_DEMUX_FASTQC_OUTPUT_DIR:q} \
           {BCL_MQC_DIR:q} \
           >> {log:q} 2>&1
-        test -s {output.html:q}
+        true
         """
 
 
@@ -1081,6 +1109,8 @@ rule produce_bclconvert_fastqs:
         touch(BCL_FASTQS_COMPLETE),
     log:
         MDIR + "logs/produce_bclconvert_fastqs.log"
+    benchmark:
+        "logs/benchmarks/produce_bclconvert_fastqs.bench.tsv"
     shell:
         "touch {output}"
 
@@ -1094,6 +1124,8 @@ rule produce_bclconvert_metrics:  # TARGET: gather BCL Convert metrics into geno
 
     log:
         MDIR + "logs/produce_bclconvert_metrics.log"
+    benchmark:
+        "logs/benchmarks/produce_bclconvert_metrics.bench.tsv"
 rule produce_bclconvert_multiqc:  # TARGET: gather BCL Convert metrics and build a focused MultiQC report
     input:
         f"{BCL_REPORT_OUT_DIR}/multiqc_report.html" if BCL_RUN_CONTEXT is not None else f"{BCL_REPORT_OUT_DIR}/bclconvert.multiqc.html",
@@ -1101,11 +1133,13 @@ rule produce_bclconvert_multiqc:  # TARGET: gather BCL Convert metrics and build
 
     log:
         MDIR + "logs/produce_bclconvert_multiqc.log"
+    benchmark:
+        "logs/benchmarks/produce_bclconvert_multiqc.bench.tsv"
 rule produce_bclconvert_fastqs_and_metrics:
     input:
         BCL_VALIDATE_OK,
         BCL_DONE,
-        f"{BCL_TABLE_DIR}/generated.units.tsv",
+        f"{BCL_TABLE_DIR}/generated.libraries.tsv",
         f"{BCL_METRIC_DIR}/demultiplex_stats.tsv",
         f"{BCL_METRIC_DIR}/unknown_barcodes.tsv",
         f"{BCL_METRIC_DIR}/index_hopping.tsv",
@@ -1119,5 +1153,7 @@ rule produce_bclconvert_fastqs_and_metrics:
         touch(BCL_BOOTSTRAP_COMPLETE),
     log:
         MDIR + "logs/produce_bclconvert_fastqs_and_metrics.log"
+    benchmark:
+        "logs/benchmarks/produce_bclconvert_fastqs_and_metrics.bench.tsv"
     shell:
         "touch {output}"

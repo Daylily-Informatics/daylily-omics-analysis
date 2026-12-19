@@ -1,0 +1,14 @@
+{
+  "name": "@daylily/dayoa-mermaid-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Locked Mermaid CLI and Puppeteer runtime for DAYOA pipeline reports",
+  "engines": {
+    "node": "22.23.1"
+  },
+  "dependencies": {
+    "@mermaid-js/mermaid-cli": "11.15.0",
+    "@puppeteer/browsers": "2.13.2",
+    "puppeteer": "24.43.1"
+  }
+}

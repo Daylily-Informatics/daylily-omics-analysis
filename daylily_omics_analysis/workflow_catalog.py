@@ -72,19 +72,20 @@ def render_workflow_command(
         if required_input.get("required", True) and required_input["input_id"] not in provided_inputs:
             errors.append(f"{required_input['label']} is required for {workflow['display_name']}.")
 
-    if "workset_manifest" in provided_inputs and normalized_input_context["sample_count"] <= 0:
-        warnings.append("No sample rows were detected from the current manifest selection.")
+    if "inputs_json" in provided_inputs and normalized_input_context["sample_count"] <= 0:
+        warnings.append("No sample rows were detected from the controller JSON.")
 
     shell_preview = ""
     argv: list[str] = []
+    settings: dict[str, Any] = {}
     if not errors:
-        argv = _render_argv(
+        argv, settings = _render_command(
             workflow=workflow,
             genome_build=normalized_genome_build,
             options=normalized_options,
         )
         shell_preview = (
-            f"source dyoainit && dy-a {normalized_execution_profile} {normalized_genome_build} && "
+            f"source dyoainit\ndy-a {normalized_execution_profile} {normalized_genome_build}\n"
             f"{shlex.join(argv)}"
         )
 
@@ -95,6 +96,7 @@ def render_workflow_command(
         "workflow_id": str(workflow["workflow_id"]),
         "display_name": str(workflow["display_name"]),
         "argv": argv,
+        "settings": settings,
         "shell_preview": shell_preview,
         "summary": {
             "pipeline_type": str(workflow["display_name"]),
@@ -258,7 +260,7 @@ def _normalize_input_context(input_context: dict[str, Any] | None) -> dict[str, 
         if normalized and normalized not in provided_inputs:
             provided_inputs.append(normalized)
     sample_count = int(payload.get("sample_count") or 0)
-    input_mode = str(payload.get("input_mode") or ("none" if not provided_inputs else "workset_manifest"))
+    input_mode = str(payload.get("input_mode") or ("none" if not provided_inputs else "inputs_json"))
     return {
         "provided_inputs": provided_inputs,
         "sample_count": max(sample_count, 0),
@@ -283,13 +285,24 @@ def _render_targets(*, workflow: dict[str, Any], options: dict[str, Any]) -> lis
     return deduped
 
 
-def _render_argv(*, workflow: dict[str, Any], genome_build: str, options: dict[str, Any]) -> list[str]:
+def _render_command(
+    *, workflow: dict[str, Any], genome_build: str, options: dict[str, Any]
+) -> tuple[list[str], dict[str, Any]]:
+    """Return wrapper arguments and typed settings to include *before* freezing."""
     argv = ["dy-r", *_render_targets(workflow=workflow, options=options)]
-    config_parts = [f"genome_build={genome_build}"]
-    config_parts.extend(str(item) for item in list(workflow.get("fixed_config") or []))
+    settings: dict[str, Any] = {}
+    if workflow["required_inputs"]:
+        argv.extend(["--inputs-json", "config/controller_analysis_units_inputs.json"])
+        settings["genome_build"] = genome_build
+    for item in workflow.get("fixed_config", []):
+        name, raw_value = item.split("=", 1)
+        settings[name] = json.loads(raw_value)
     for option in workflow["options"]:
         option_id = str(option["option_id"])
         render_as = str(option["render_as"])
+        if render_as in {"config_scalar", "config_list"}:
+            settings[option_id] = copy.deepcopy(options[option_id])
+            continue
         rendered = _render_option_value(option, options.get(option_id))
         if not rendered:
             continue
@@ -297,11 +310,7 @@ def _render_argv(*, workflow: dict[str, Any], genome_build: str, options: dict[s
             argv.append(rendered)
         elif render_as == "arg":
             argv.extend(rendered.split(" ", 1))
-        elif render_as in {"config_scalar", "config_list"}:
-            config_parts.append(rendered)
-    if config_parts:
-        argv.extend(["--config", *config_parts])
-    return argv
+    return argv, settings
 
 
 def _render_option_value(option: dict[str, Any], value: Any) -> str:

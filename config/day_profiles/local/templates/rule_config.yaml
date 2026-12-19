@@ -1,12 +1,6 @@
 ---
 
-# Default sample metadata tables. Override with --config samples_table=/path units_table=/path
-hg38_samples_table: .test_data/data/0.01xwgs_HG002_hg38.samples.tsv
-hg38_units_table: .test_data/data/0.01xwgs_HG002_hg38.units.tsv
-hg38_broad_samples_table: .test_data/data/0.01xwgs_HG002_hg38.samples.tsv
-hg38_broad_units_table: .test_data/data/0.01xwgs_HG002_hg38.units.tsv
-b37_samples_table: .test_data/data/0.01xwgs_HG002_b37.samples.tsv
-b37_units_table: .test_data/data/0.01xwgs_HG002_b37.units.tsv
+# DayOA 13 requires all six manifests; legacy two- and three-manifest inputs are rejected.
 
 
 profile_name: local
@@ -53,7 +47,12 @@ prep_input_sample_files:
     partition: "i192mem,i192,i128"
     threads: 8
     use_threads: 8
-    mem_mb: 20000
+    mem_mb: 50000
+    constraint: ""
+    distribution: block
+    exclude: ""
+    include: ""
+    exclusive: ""
     env_yaml: "../envs/prep_input_sample_files_v0.1.yaml"
 
 # ###### RULE CONFIG ----------------------------------------
@@ -68,9 +67,12 @@ alignstats:
     env_yaml: "../envs/alignstats_v0.2.yaml"
     glances: " "
     ld_preload: "  "
-
+    mem_mb: 50000
 bcftools_vcfstat:
-    threads: 7
+    threads: 6
+
+bcftools:
+    vcf_compression_level: 6
 
 
 bcl2fq:
@@ -109,6 +111,7 @@ bcl2fq:
     partition: "i8"
 
 bclconvert:
+    engine: "bclconvert"
     run_dir: ""
     sample_sheet: "SampleSheet.csv"
     output_root: "results/bclconvert"
@@ -125,13 +128,10 @@ bclconvert:
     first_tile_only: false
     extra_args: ""
     threads: 7
-    mem_mb: 16000
+    mem_mb: 50000
     partition: "i8"
     constraint: ""
     exclusive: ""
-    tmpdir: "/dev/shm"
-    scratch_output_root: ""
-    scratch_available_bytes_min: 0
     parallel_tiles: 1
     conversion_threads: 3
     compression_threads: 3
@@ -141,7 +141,7 @@ bclconvert:
     tile_shard_tile_limit: 0
     tile_shard_tile_names: ""
     tile_shard_threads: 7
-    tile_shard_mem_mb: 16000
+    tile_shard_mem_mb: 50000
     tile_parallel_tiles: 1
     tile_conversion_threads: 3
     tile_compression_threads: 3
@@ -151,7 +151,7 @@ bclconvert:
     output_legacy_stats: true
     num_unknown_barcodes_reported: 1000
     demux_qc_threads: 4
-    demux_qc_mem_mb: 16000
+    demux_qc_mem_mb: 50000
     barcode_mismatches_index1: 0
     barcode_mismatches_index2: 0
 
@@ -189,15 +189,18 @@ sentmm2_align_sort:
 
 sentmm2ont_align_sort:
     env_yaml: "../envs/sentmm2ont_v0.1.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    minimap2_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/minimap2"
     partition: "i8"
     threads: 7
     minimap2_threads: 5
     sort_threads: 2
     mem_mb: 50000
     sort_thread_mem: "1G"
-    minimap2_opts: " -ax map-ont "
+    minimap2_opts: " -a -Y -L -x /fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridIlluminaONT2.0.bundle/minimap2.model -y "
     mbuffer: " | mbuffer -m 50M -q -s 128k "
     constraint: ""
+    time: 240
 
 strobe_align_sort:
     env_yaml: "../envs/strobe_aligner.yaml"
@@ -308,12 +311,16 @@ duphold:
 doppelmark:
     threads: 7
     view_threads: 2
-    view_mem: "8G"
     mbuffer_mem: "1G"
     doppelmark_threads: 7
     partition: "i8"
     clip_padding: 600000
     mem_mb: 50000
+    dynamic_mem_mb: "false"
+    dynamic_mem_floor_mb: 512000
+    dynamic_mem_per_gib_mb: 6144
+    dynamic_mem_cap_mb: 800000
+    dynamic_mem_round_mb: 1000
     shard_size: 700000
     cram_compression: 1
     min_bases: 1000
@@ -333,7 +340,6 @@ sent_dedup:
     env_yaml: "../envs/sentieon_v0.1.yaml"
     numactl: " "
     cram_opts: " --cram_write_options version=3.0,compressor=rans "
-    tmp_base: "/dev/shm"
     index_threads: 2
     optical_distance: 2500
     constraint: " "
@@ -351,6 +357,7 @@ dysgu_sort_index:
 
 no_dedup:
     env_yaml: "../envs/samtools_v0.1.yaml"
+    cram_compression: 1
 
 multiqc_qc:
     enable_long_running: false
@@ -358,39 +365,168 @@ multiqc_qc:
     disable_tools: []
     include_no_dedup_alignment_qc: true
     runtime_gate_minutes: 45
+    contributing_data:
+        enabled: false
+        receipt: ''
+        sr_alignment:
+            aligner: "not_configured"
+            deduper: "not_configured"
+multiqc_library_summary:
+    mode: "single_active_alignment"
+    primary_alignments: {}
+    contamination_method: "site_mix"
 
 unmapped_metagenomics:
     kraken2_db: "/fsx/references/runtime_assets/tool_specific_resources/metagenomics/kraken2/k2_pluspfp_16_GB_20260226"
-    ganon2_db_prefixes:
-        - "/fsx/references/runtime_assets/tool_specific_resources/ganon2/dayoa_qc_refseq_abfv_complete_top1_20260528"
+    ganon2_bundle_root: "/fsx/references/genomic_annotations/ganon2/ganon2_blood_oral_ref_20260827_v1_bounded"
+    ganon2_contract_manifest: "config/reference_manifests/ganon2_blood_oral_ref_20260827_v1_bounded.tsv"
+    ganon2_bundle_manifest: "/fsx/references/genomic_annotations/ganon2/ganon2_blood_oral_ref_20260827_v1_bounded/manifests/bundle_components.tsv"
+    ganon2_kmer_size: 27
+    ganon2_window_size: 51
+    ganon2_top_hits_limit: 20
+    ganon2_input_mode:
+        illumina:
+            paired: "paired"
+            single: "single"
+        ultima:
+            single: "single"
+        complete_genomics:
+            paired: "paired"
+        ont:
+            single: "single"
+        pacbio:
+            single: "single"
+    ganon2_sr_orphan_policy: "single"
     sourmash_databases:
         - "/fsx/references/runtime_assets/tool_specific_resources/sourmash/gtdb-rs226/gtdb-reps-rs226-k31.dna.zip"
     sourmash_ksize: 31
     sourmash_scaled: 1000
     sourmash_moltype: "DNA"
     sourmash_threshold_bp: 3000
-    threads: 16
+    threads: 8
     mem_mb: 64000
     partition: "i8"
+    ganon2_partition: "i192nvme"
+    ganon2_constraint: "--constraint=bigmem192nvme"
+    ganon2_threads: 192
+    ganon2_exclusive: "--exclusive"
+    ganon2_mem_mb: 256000
     read_limit: "all"
+    read_set: "p"
+    permissive_mapq_lt: 20
+    ganon2_max_candidate_mapq: 10
     memory_mapping: false
 
 truvari_sv_benchmark:
-    env_yaml: "../envs/truvari_v0.1.yaml"
+    enabled: false
+    env_yaml: "../envs/truvari_v0.4.yaml"
     threads: 8
-    mem_mb: 32000
+    mem_mb: 50000
     partition: "i8"
     extra_args: ""
-    truthsets:
-        HG002:
-            alt_id: "HG002"
-            regions:
-                giab_sv_v5_0q_hc:
-                    truth_vcf: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/controls/giab/sv/v5.0q/HG002/giabHCv5q/HG002_GRCh38_v5.0q_stvar.vcf.gz"
-                    truth_tbi: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/controls/giab/sv/v5.0q/HG002/giabHCv5q/HG002_GRCh38_v5.0q_stvar.vcf.gz.tbi"
-                    truth_bed: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/controls/giab/sv/v5.0q/HG002/giabHCv5q/HG002_GRCh38_v5.0q_stvar.benchmark.bed"
-
 htd_callers: []
+broad_typing_callers: []
+pgx_callers: []
+pgx_genes: []
+
+pypgx:
+    control_gene: "VDR"
+    platform: "WGS"
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+    env_yaml: "../envs/pypgx_v0.1.yaml"
+    create_input_vcf_extra_args: ""
+    depth_of_coverage_extra_args: ""
+    control_statistics_extra_args: ""
+    run_ngs_extra_args: ""
+
+pharmcat:
+    jar: ""
+    java_command: "java"
+    vcf_preprocessor_command: "pharmcat_vcf_preprocessor"
+    primary_snv_caller: "sentd"
+    outside_call_sources: []
+    extra_args: ""
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+
+smaca:
+    command: "smaca"
+    extra_args: ""
+    summary_filename: "SMAca_results.tsv"
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+
+sma_finder:
+    command: "sma_finder"
+    extra_args: ""
+    threads: 1
+    mem_mb: 50000
+    partition: "i8"
+
+gauchian:
+    threads: 1
+    mem_mb: 50000
+    partition: "i8"
+
+cyrius:
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+
+pypgx:
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+    control_gene: "VDR"
+
+smn12:
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+
+smncopynumbercaller_contract_validation:
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+    max_sample_records: 200000
+    min_norm_bin_present_fraction: 0.95
+
+hapsma:
+    dev_exploratory: true
+    ploidy: "4"
+    start: "bam_single_remap"
+    smn_region: "chr5:69949533-71054170"
+    min_smn_region_mean_coverage: 4
+    calling_target_bed:
+        hg38: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38/SMN_region_38.smn_only.bed"
+        hg38_broad: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38_broad/SMN_region_38.smn_only.bed"
+    calling_target_region: "chr5:70049522-70954173"
+    phaseset_region: "chr5:69949533-71054170"
+    homopolymer_bed:
+        hg38: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38/hg38_smn_100kb_pad_homopolymer_run3.bed"
+        hg38_broad: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38_broad/hg38_broad_smn_100kb_pad_homopolymer_run3.bed"
+    clair3model: "/fsx/references/runtime_assets/tool_specific_resources/clair3/models/r1041_e82_400bps_sup_v500"
+    clair3_optional: "--haploid_sensitive --platform=ont --enable_long_indel"
+    minimap_index:
+        hg38: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38/fasta_fai_minalt/GRCh38_no_alt_analysis_set.fasta"
+        hg38_broad: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/Homo_sapiens_assembly38.map-ont.mmi"
+    minimap_param: "-y -ax map-ont"
+    fastq_tags: "RG,Mm,Ml,MM,ML"
+    min_read_length: 1000
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+
+paraphase_ont_exploratory:
+    dev_exploratory: true
+    version: "3.5.0"
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
 
 verifybamid2_panels: []
 verifybamid2_panel_svd_prefixes: {}
@@ -398,9 +534,9 @@ verifybamid2_panel_svd_prefixes: {}
 expansionhunter:
     version: "5.0.0"
     threads: 16
-    mem_mb: 32000
+    mem_mb: 50000
     partition: "i8"
-    env_yaml: "../envs/expansionhunter_v0.1.yaml"
+    env_yaml: "../envs/expansionhunter_v0.3.yaml"
     variant_catalog: "resources/strchive/STRchive-disease-loci.hg38.stranger.json"
     analysis_mode: "seeking"
     region_extension_length: 1000
@@ -410,7 +546,7 @@ longtr:
     env_yaml: "../envs/longtr_v0.1.yaml"
     command: "LongTR"
     threads: 2
-    mem_mb: 16000
+    mem_mb: 50000
     partition: "i8"
     aligners: ["ont", "sentmm2ont"]
     deduper: "na"
@@ -434,11 +570,12 @@ fastp:
 
 fastqc:
     threads: 7
-    env_yaml: "../envs/fastqc_v0.1.yaml"
+    subsample_pct: 0.10
+    env_yaml: "../envs/fastqc_v0.2.yaml"
     extract: "  "
     ld_preload: " "
     partition: "i8"
-
+    mem_mb: 50000
 fastv:
     threads: 7
     env_yaml: "../envs/fastv_v0.1.yaml"
@@ -454,7 +591,7 @@ genetocn:
     env_yaml: "../envs/genetocn_v0.1.yaml"
     partition: "i8"
     threads: 8
-    mem_mb: 32000
+    mem_mb: 50000
     reference: ""
     panel: ""
     intervals: ""
@@ -477,7 +614,7 @@ manta_sort_and_index:
 
 manta:
     threads: 7
-    mem_mb: 32000
+    mem_mb: 50000
     env_yaml: "../envs/manta_v0.1.yaml"
     numactl: ""
     ld_preload: "  "
@@ -485,7 +622,7 @@ manta:
 
 legacy_cram_compat_bam:
     threads: 4
-    mem_mb: 16000
+    mem_mb: 50000
     env_yaml: "../envs/samtools_v0.1.yaml"
     partition: "i8"
 
@@ -502,6 +639,18 @@ mosdepth:
     env_yaml: "../envs/mosdepth_v0.1.yaml"
     depth_bins: "0,1,3,5,10,15,20,30,40"
     partition: "i8"
+    mem_mb: 64000
+
+gc_normalized_ploidy:
+    threads: 4
+    env_yaml: "../envs/gc_normalized_ploidy_v0.1.yaml"
+    partition: "i8"
+    mem_mb: 8000
+    window_kb: 50          # per-window size in kb (50 = validated speed/accuracy sweet spot)
+    blocklist: null        # optional region blocklist BED(.gz); null/None disables (default)
+    min_windows: 100       # per-contig usable-window floor; below -> no-call
+    lowess_frac: 0.3       # LOWESS smoothing fraction for depth-vs-GC fit
+    mapq: 1                # mosdepth min mapping quality
 
 quickmer2:
     threads: 8
@@ -553,7 +702,7 @@ lofreq2:
 parascopy:
     threads: 4
     partition: "i8"
-    mem_mb: 16000
+    mem_mb: 50000
     locus_config: ""  # Path to Parascopy locus configuration JSON.
     reference: ""     # Optional override for the reference FASTA.
     targets: ""       # Optional targets file passed to Parascopy.
@@ -563,7 +712,7 @@ aiv:
     threads: 4
     partition: "i8"
     partition_other: "i8"
-    mem_mb: 8000
+    mem_mb: 50000
     hg38_aiv_chrms: "1-24"
     hg38_broad_aiv_chrms: "1-24"
     b37_aiv_chrms: "1-24"
@@ -575,7 +724,7 @@ varn:
     threads: 4
     partition: "i8"
     partition_other: "i8"
-    mem_mb: 8000
+    mem_mb: 50000
     hg38_varn_chrms: "21,22"
     hg38_broad_varn_chrms: "21,22"
     b37_varn_chrms: "21,22"
@@ -587,7 +736,7 @@ senttn:
     threads: 4
     partition: "i8"
     partition_other: "i8"
-    mem_mb: 8000
+    mem_mb: 50000
     hg38_senttn_chrms: "21,22"
     hg38_broad_senttn_chrms: "21,22"
     b37_senttn_chrms: "21,22"
@@ -596,27 +745,31 @@ senttn:
     conda: "../envs/vanilla_v0.1.yaml"
 
 
+multiqc_sample_collision_policy: fail
+multiqc_selector_plot_membership: {}
 multiqc:
+    mem_mb: 50000
+    disk_mb: 64000
     config_yaml:  "config/external_tools/multiqc.yaml"
     threads: 4
     lcwgs:
         config_yaml: "config/external_tools/multiqc_lcwgs_qc.yaml"
-        env_yaml: "../envs/multiqc_v0.1.yaml"
+        env_yaml: "../envs/multiqc_v0.2.yaml"
     aln_qc:
         config_yaml: "config/external_tools/multiqc_align_cov_qc.yaml"
-        env_yaml: "../envs/multiqc_v0.1.yaml"
+        env_yaml: "../envs/multiqc_v0.2.yaml"
     bcl2fq:
         config_yaml: "config/external_tools/multiqc_bcl2fq.yaml"
-        env_yaml: "../envs/multiqc_v0.1.yaml"
+        env_yaml: "../envs/multiqc_v0.2.yaml"
     bclconvert:
         config_yaml: "config/external_tools/multiqc_config.yaml"
-        env_yaml: "../envs/multiqc_v0.1.yaml"
+        env_yaml: "../envs/multiqc_v0.2.yaml"
     final:
         config_yaml: "config/external_tools/multiqc_final.yaml"
-        env_yaml: "../envs/multiqc_v0.1.yaml"
+        env_yaml: "../envs/multiqc_v0.2.yaml"
     seqqc:
         config_yaml: "config/external_tools/multiqc_seqqc.yaml"
-        env_yaml: "../envs/multiqc_v0.1.yaml"
+        env_yaml: "../envs/multiqc_v0.2.yaml"
     ld_preload: "  "
     partition: "i8"
 
@@ -665,10 +818,10 @@ sentdhio:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridIlluminaONT1.1.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridIlluminaONT1.1.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -688,7 +841,7 @@ sentdhip:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridIlluminaPacBio2.3.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridIlluminaPacBio1.1.bundle"
     mem_mb: 200000
     max_mem: "4G"
     pop_vcf: ""
@@ -705,10 +858,10 @@ sentdhuo:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridUltimaONT1.1.model.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridUltimaONT1.1.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -729,7 +882,7 @@ sentdhup:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridUltimaPacBio1.0.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridUltimaPacBio1.0.bundle"
     mem_mb: 200000
     max_mem: "4G"
     pop_vcf: ""
@@ -747,10 +900,10 @@ sentdhipm:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridIlluminaPacBio1.1.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridIlluminaPacBio1.1.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -771,10 +924,10 @@ sentdhupm:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridUltimaPacBio1.0.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridUltimaPacBio1.0.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -795,10 +948,10 @@ sentdhrom:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridUltimaONT1.1.model.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridUltimaONT1.1.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -818,10 +971,10 @@ sentdhrpm:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridUltimaPacBio1.0.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridUltimaPacBio1.0.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -831,26 +984,245 @@ sentdhrpm:
 
 
 # Hybrid Modular Refactored Illumina+ONT
+sentdhiomr2_hybrid_cli173i_core:
+    threads: 192
+sentdhiomr2:
+    experimental: true
+    env_yaml: "../envs/hiomr2_v0.4.yaml"
+    cli_env_yaml: "../envs/hiomr2_cli177i_iamh2o_v0.9.yaml"
+    sniffles2_env_yaml: "../envs/hiomr2_v0.1.yaml"
+    roh_upd_env_yaml: "../envs/hiomr2_v0.1.yaml"
+    cli_version: "1.7.7i"
+    sentieon_release: "202503.04"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    preflight_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    rsr_publish_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    lr_prepare_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    sr_prepare_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    core_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    finalize_contig_partition: "i96nvme,i128nvme,i192nvme,i384nvme"
+    finalize_gather_partition: "i96nvme,i128nvme,i192nvme,i384nvme"
+    cnv_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    longreadsv_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    sniffles2_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    roh_upd_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    mito_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    serial_group_target_minutes: 60
+    reference_fasta: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38/fasta_fai_minalt/GRCh38_no_alt_analysis_set.fasta"
+    female_diploid_bed: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/beds/hg38_diploid_female_no_alt.bed"
+    male_diploid_bed: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/beds/hg38_diploid_male_no_alt.bed"
+    male_haploid_bed: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/beds/hg38_haploid_male_no_alt.bed"
+    model_bundle: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridIlluminaONT2.0.bundle"
+    dbsnp: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/gatk/Homo_sapiens_assembly38.dbsnp138.vcf.gz"
+    pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20g41-20251216.vcf.gz"
+    allow_same_dbsnp_pop_vcf: false
+    replace_sample_name: true
+    # Keys are manifest SAMPLEID values, each resolving to exactly one analysis unit.
+    lr_input_mode_by_sample: {}
+    lr_input_reference: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38/fasta_fai_minalt/GRCh38_no_alt_analysis_set.fasta"
+    provenance_run_id: ""
+    retain_stage_artifacts: false
+    # Disabled by default.  A selected test overlay supplies the ordered shard
+    # mapping, expected rendered contigs, and all resource values explicitly.
+    faithful_hybrid_test:
+      enabled: false
+      product_kind: "partial_test"
+      allow_release: false
+      expected_rendered_contigs: {}
+      required_population_info: ["AF"]
+      slop_bp: 1000
+      giab_hc:
+        enabled: true
+        cmpfootprint: "giabHC"
+      resources:
+        interval: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 120000, time: 45}
+        stages: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 120000, time: 45}
+        postprocess: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 120000, time: 45}
+        model_apply: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 120000, time: 45}
+        hard_vcf: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 120000, time: 45}
+        hard_vcf_validate: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 50000, time: 45}
+        giab_hc: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 120000, time: 45}
+    # This is the only HIOMR2 gVCF topology. A non-sharded comparison uses a
+    # dedicated config with one explicit shard; no global native/reference lane exists.
+    scoped_gvcf_shards:
+      shard01: "1-5"
+      shard02: "6-10"
+      shard03: "11-15"
+      shard04: "16-20"
+      shard05: "21,22,23-25"
+    hg38_sentdhiomr2_chrms: "1-25"
+    hg38_broad_sentdhiomr2_chrms: "1-25"
+    b37_sentdhiomr2_chrms: "1-25"
+    preflight_threads: 128
+    preflight_mem_mb: 16000
+    preflight_time: 60
+    rsr_publish_threads: 1
+    rsr_publish_mem_mb: 50000
+    rsr_publish_time: 240
+    lr_prepare_threads: 128
+    lr_prepare_mem_mb: 50000
+    lr_prepare_time: 240
+    sr_prepare_threads: 128
+    sr_prepare_mem_mb: 50000
+    sr_prepare_time: 240
+    core_threads: 128
+    core_mem_mb: 50000
+    core_time: 240
+    core_rsr_threads: 64
+    core_model_index_threads: 16
+    core_sv_index_threads: 8
+    core_cnv_index_threads: 8
+    core_archive_threads: 16
+    finalize_contig_threads: 4
+    finalize_contig_mem_mb: 50000
+    finalize_contig_time: 120
+    finalize_gather_threads: 8
+    finalize_gather_mem_mb: 50000
+    finalize_gather_time: 120
+    cnv_threads: 128
+    cnv_mem_mb: 50000
+    cnv_time: 240
+    longreadsv_threads: 128
+    longreadsv_mem_mb: 50000
+    longreadsv_time: 240
+    sniffles2_threads: 128
+    sniffles2_mem_mb: 50000
+    sniffles2_time: 240
+    roh_upd_threads: 128
+    roh_upd_mem_mb: 50000
+    roh_upd_time: 240
+    roh_upd_min_region_bp: 10000000
+    roh_upd_af_dflt: "0.4"
+    roh_upd_gt_error_phred: 30
+    mito_threads: 128
+    mito_mem_mb: 50000
+    mito_time: 240
+    segdup_partition: "i128nvme,i192nvme,i192hugenvme"
+    segdup_threads: 128
+    tiddit_partition: "i8"
+    tiddit_threads: 128
+    tiddit_mem_mb: 50000
+    tiddit_time: 240
+    tiddit_sort_index_threads: 128
+    segdup_mem_mb: 50000
+    segdup_time: 240
+    segdup_sr_model: ""
+    segdup_lr_model: ""
+    segdup_population_vcf: ""
+    segdup_genes: "CFH,CYP11B1,CYP2A6,CYP2B6,CYP2D6,GBA1,HBA,IKBKG,NCF1,PMS2,RCCX1,RHD,SBDS,SMN1,STRC,OTOA,LPA"
+    lr_read_filter: ""
+    sr_read_filter: ""
+sentdhiomr2_nicu_research:
+  enabled: false
+  fastq_recoverability_enabled: false
+  manta_env_yaml: ../envs/manta_v0.3.yaml
+  manta_threads: 4
+  manta_partition: ""
+  manta_mem_mb: 50000
+  manta_time: 240
+  dysgu_env_yaml: ../envs/dysgu_sv_v0.7.yaml
+  dysgu_threads: 4
+  dysgu_mem_mb: 50000
+  dysgu_time: 240
+  severus_env_yaml: ../envs/severus_v0.1.yaml
+  severus_threads: 8
+  severus_mem_mb: 64000
+  severus_time: 240
+  merge_env_yaml: ../envs/hiomr2_nicu_merge_v0.3.yaml
+  merge_threads: 4
+  merge_mem_mb: 50000
+  merge_time: 240
+  longtr_env_yaml: ../envs/longtr_v0.3.yaml
+  longtr_threads: 8
+  longtr_mem_mb: 64000
+  longtr_time: 240
+  truvari_threads: 4
+  truvari_mem_mb: 50000
+  truvari_time: 240
+  recoverability_threads: 4
+  recoverability_mem_mb: 50000
+  recoverability_time: 240
+sentdhiomr2_slim_consensus:
+  enabled: false
+  env_yaml: ../envs/hiomr2_nicu_merge_v0.3.yaml
+  threads: 4
+  mem_mb: 50000
+  time: 240
+  partition: i128nvme,i192nvme,i192hugenvme,i384nvme
+sentdhiomr2_jasmine:
+    # Native HIOMR2 kitchen-sink optimized-SV lane. It augments, never replaces,
+    # the native Sentieon LongReadSV product.
+    enabled: true
+    env_yaml: "../envs/hiomr2_jasmine_v0.6.yaml"
+    kmer_length: 15
+    meryl_distinct: "0.9998"
+    reference_threads: 128
+    reference_mem_mb: 16000
+    reference_time: 120
+    reference_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    per_sample_threads: 128
+    per_sample_mem_mb: 50000
+    per_sample_time: 240
+    per_sample_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    chromosome_shards:
+        shard01: "1-3"
+        shard02: "4-6"
+        shard03: "7-10"
+        shard04: "11-15"
+        shard05: "16-25"
+    shard_threads: 8
+    shard_mem_mb: 50000
+    shard_time: 240
+    shard_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    cohort_threads: 128
+    cohort_mem_mb: 16000
+    cohort_time: 240
+    cohort_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
 sentdhiomr:
-    threads: 7
-    use_threads: 7
-    hg38_sentdhiomr_chrms: "19-20"
-    hg38_broad_sentdhiomr_chrms: "19-20"
-    b37_sentdhiomr_chrms: "19-20"
+    threads: 4
+    use_threads: 4
+    group_threads: 4
+    group_use_threads: 4
+    hg38_sentdhiomr_chrms: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17-19,20-25"
+    hg38_broad_sentdhiomr_chrms: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17-19,20-25"
+    b37_sentdhiomr_chrms: "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17-19,20-25"
     ld_preload: " "
     env_yaml: "../envs/vanilla_v0.1.yaml"
     sentD_gather_env: "../envs/vanilla_v0.1.yaml"
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridIlluminaONT2.0.bundle"
+    segdup_partition: "i192,i192mem"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridIlluminaONT2.0.bundle"
+    longreadsv_sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
     use_threads_light: 2
+    threads_snv: 2
+    use_threads_snv: 2
+    mem_mb_snv: 50000
+    threads_snv_medium: 2
+    use_threads_snv_medium: 2
+    mem_mb_snv_medium: 50000
+    threads_snv_light: 1
+    use_threads_snv_light: 1
+    mem_mb_snv_light: 50000
+    time_snv_stage3: 240
+    time_snv_transfer: 240
+    time_snv_transfer_merge: 240
+    transfer_threads: 2
+    transfer_use_threads: 2
+    transfer_mem_mb: 50000
+    transfer_partition: "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    sr_markdup_threads: 4
+    sr_markdup_mem_mb: 50000
+    segdup_threads: 2
+    segdup_mem_mb: 50000
     max_mem: "4G"
     pop_vcf: ""
     keep_sr_alignment: false
@@ -858,14 +1230,29 @@ sentdhiomr:
     # SegDup caller config (segdup-caller CLI)
     segdup_sr_model: ""
     segdup_lr_model: ""
+    segdup_population_vcf: ""
     segdup_genes: ""
     # Mitochondrial calling pipeline config
     mt_fasta: ""
     mt_shifted_fasta: ""
     mt_shift_back_chain: ""
     mt_blacklist_bed: ""
+    stage1_threads: 4
+    stage1_use_threads: 4
+    stage2_threads: 2
+    stage2_use_threads: 2
+    stage3_threads: 4
+    stage3_use_threads: 4
+    pass2_threads: 4
+    pass2_use_threads: 4
+    model_apply_threads: 2
+    model_apply_use_threads: 2
+    cnv_threads: 2
+    cnv_use_threads: 2
+    mito_threads: 2
+    mito_use_threads: 2
+    bwa_threads: 4
 
-# Hybrid Modular Refactored Illumina+PacBio
 sentdhipmr:
     threads: 7
     use_threads: 7
@@ -878,10 +1265,10 @@ sentdhipmr:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridIlluminaPacBio1.1.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridIlluminaPacBio1.1.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -902,10 +1289,10 @@ sentdhupmr:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridUltimaPacBio1.0.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridUltimaPacBio1.0.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
@@ -926,16 +1313,51 @@ sentdhuomr:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/HybridUltimaONT1.1.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/HybridUltimaONT1.1.bundle"
     mem_mb: 200000
     mem_mb_medium: 50000
-    mem_mb_light: 16000
+    mem_mb_light: 50000
     threads_medium: 4
     threads_light: 2
     use_threads_medium: 4
     use_threads_light: 2
     max_mem: "4G"
     pop_vcf: ""
+
+hlala:
+    env_yaml: "../envs/hla_la_v0.1.yaml"
+    version: "1.0.4"
+    graph_name: "PRG_MHC_GRCh38_withIMGT"
+    graph_cache_dir: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_hlala/PRG_MHC_GRCh38_withIMGT/1.0.4/PRG_MHC_GRCh38_withIMGT"
+    threads: 8
+    prepare_mem_mb: 50000
+    prepare_time: 720
+    prepare_partition: "i8"
+    call_mem_mb: 50000
+    call_time: 240
+    call_partition: "i8"
+
+sentcg_segdup:
+    env_yaml: "../envs/segdup_v0.3.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    sr_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopeMGIWGS2.1.bundle"
+    population_vcf: "/fsx/references/runtime_assets/tool_specific_resources/segdup-caller/pop_vcfs/segdup_pop-population-hprc-v2.0_gnomad-v4.1.0-20251216.vcf.gz"
+    genes: "CFH,CYP11B1,CYP2D6,GBA,IKBKG,NCF1,PMS2,RCCX,SMN1,STRC,HBA"
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
+
+sentcg_mito:
+    env_yaml: "../envs/sentieon_v0.3b.yaml"
+    threads: 8
+    use_threads: 4
+    mem_mb: 50000
+    partition: "i8"
+    time: 240
+    mt_fasta: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/Homo_sapiens_assembly38.chrM.fasta"
+    mt_shifted_fasta: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/Homo_sapiens_assembly38.chrM.shifted_by_8000_bases.fasta"
+    mt_shift_back_chain: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/ShiftBack.chain"
+    mt_blacklist_bed: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/blacklist_sites.hg38.chrM.bed"
 
 sentdug:
     threads: 7
@@ -944,14 +1366,43 @@ sentdug:
     hg38_broad_sentdug_chrms: "19-20"
     b37_sentdug_chrms: "19-20"  # "19,21" # "1-24"
     ld_preload: " "
-    env_yaml: "../envs/vanilla_v0.1.yaml"
+    env_yaml: "../envs/sentieon_v0.4.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
     sentD_gather_env: "../envs/vanilla_v0.1.yaml"
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonUltima1.1.bundle/dnascope.model"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonUltima1.1.bundle/dnascope.model"
     mem_mb: 200000
     pop_vcf: ""
+    specialty_threads: 4
+    specialty_use_threads: 4
+    specialty_mem_mb: 50000
+    specialty_partition: "i8"
+    segdup_partition: "i8"
+    cnv_model: "/fsx/references/runtime_assets/tool_specific_resources/sentieon_models_2_2/sentieon_dnascope_cnv_2_2.model"
+    cnv_threads: 4
+    cnv_use_threads: 4
+    cnv_mem_mb: 50000
+    segdup_sr_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonUltima1.1.bundle"
+    segdup_env_yaml: "../envs/segdup_v0.3.yaml"
+    segdup_sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    segdup_population_vcf: "/fsx/references/runtime_assets/tool_specific_resources/segdup-caller/pop_vcfs/segdup_pop-population-hprc-v2.0_gnomad-v4.1.0-20251216.vcf.gz"
+    segdup_genes: "CFH,CYP11B1,CYP2D6,GBA,IKBKG,NCF1,PMS2,RCCX,SMN1,STRC,HBA"
+    segdup_threads: 2
+    segdup_mem_mb: 50000
+    mito_env_yaml: "../envs/sentieon_v0.3b.yaml"
+    mito_threads: 4
+    mito_use_threads: 4
+    mito_mem_mb: 50000
+    mt_fasta: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/Homo_sapiens_assembly38.chrM.fasta"
+    mt_shifted_fasta: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/Homo_sapiens_assembly38.chrM.shifted_by_8000_bases.fasta"
+    mt_shift_back_chain: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/ShiftBack.chain"
+    mt_blacklist_bed: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/chrM/blacklist_sites.hg38.chrM.bed"
+    sv_supported: false
+    sv_algorithm: ""
+    sv_model_bundle: ""
+    sv_block_reason: "Sentieon Ultima-only SV support has not been verified; existing Sentieon LongReadSV rules require ONT or PacBio input."
 
 sentdpb:
     threads: 7
@@ -965,8 +1416,8 @@ sentdpb:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopePacBio2.3.bundle"
-    dna_scope_apply_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopePacBio2.3.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopePacBio2.3.bundle"
+    dna_scope_apply_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopePacBio2.3.bundle"
     mem_mb: 200000
     pop_vcf: ""
 
@@ -982,7 +1433,7 @@ sentdpbr:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopePacBio2.3.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopePacBio2.3.bundle"
     mem_mb: 200000
     pop_vcf: ""
 
@@ -993,16 +1444,16 @@ sentdont:
     hg38_broad_sentdont_chrms: "20"
     b37_sentdont_chrms: "20" #"19,21" # "1-24"
     ld_preload: " "
-    env_yaml: "../envs/vanilla_v0.1.yaml"
-    sentD_gather_env: "../envs/vanilla_v0.1.yaml"
+    env_yaml: "../envs/sentieon_v0.5.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    sentD_gather_env: "../envs/sentieon_v0.3.yaml"
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopeONT2.2.bundle"
-    dna_scope_apply_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopeONT2.2.bundle"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopeONT2.3.bundle"
+    dna_scope_apply_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopeONT2.3.bundle"
     mem_mb: 200000
-    pop_vcf: ""
-    keep_tmp_dirs: false
+    pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20g41-20251216.vcf.gz"
 
 sentdontr:
     threads: 8
@@ -1016,7 +1467,7 @@ sentdontr:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dnascope_model: /fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopeONT2.2.bundle
+    dnascope_model: /fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopeONT2.3.bundle
     mem_mb: 200000
     pop_vcf: ""
 
@@ -1032,7 +1483,7 @@ sentdugr:
     bench_repeat: 0
     numactl: " "
     partition: "i192,i192mem"
-    dnascope_model: /fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonUltima1.1.bundle
+    dnascope_model: /fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonUltima1.1.bundle
     mem_mb: 200000
     pop_vcf: ""
 
@@ -1044,14 +1495,25 @@ sentD:
     hg38_broad_sentD_chrms:  "19,21" #all numeric 1-22, X=23, Y=24, MT=25, no prefixes
     b37_sentD_chrms:  "19,21" #all numeric 1-22, X=23, Y=24, MT=25, no prefixes
     ld_preload: " "
-    env_yaml: "../envs/vanilla_v0.1.yaml"
+    env_yaml: "../envs/sentieon_v0.4.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
     sentD_gather_env: "../envs/vanilla_v0.1.yaml"
     bench_repeat: 0
     numactl: " "
     partition: "i8"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonIlluminaWGS2.2.bundle/dnascope.model"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaWGS2.2.bundle/dnascope.model"
     mem_mb: 200000
     pop_vcf: ""
+
+sentd_segdup:
+    env_yaml: "../envs/segdup_v0.3.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    sr_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaWGS2.2.bundle"
+    population_vcf: "/fsx/references/runtime_assets/tool_specific_resources/segdup-caller/pop_vcfs/segdup_pop-population-hprc-v2.0_gnomad-v4.1.0-20251216.vcf.gz"
+    genes: "CFH,CYP11B1,CYP2D6,GBA,IKBKG,NCF1,PMS2,RCCX,SMN1,STRC,HBA"
+    threads: 2
+    mem_mb: 50000
+    partition: "i8"
 
 cgt7p:
     regions_to_call: '  '
@@ -1062,12 +1524,13 @@ cgt7p:
     hg38_broad_cgt7p_chrms: "19,21"
     b37_cgt7p_chrms: "19,21"
     ld_preload: " "
-    env_yaml: "../envs/sentD_v0.2.yaml"
+    env_yaml: "../envs/sentieon_v0.4.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
     sentD_gather_env: "../envs/vanilla_v0.1.yaml"
     bench_repeat: 0
     numactl: " "
     partition: "i8"
-    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopeMGIWGS2.1.bundle/dnascope.model"
+    dna_scope_snv_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopeMGIWGS2.1.bundle/dnascope.model"
     max_mem: "100G"
     mem_mb: 200000
     gather_mem_mb: 50000
@@ -1077,6 +1540,8 @@ sort_index_sentD_chunk_vcf:
     threads: 7
     env_yaml: "../envs/vanilla_v0.1.yaml"
     partition: "i8"
+    mem_mb: 50000
+    sort_mem: "8G"
 
 concat_index_sentD_chunks:
     threads: 7
@@ -1084,6 +1549,8 @@ concat_index_sentD_chunks:
     partition: "i8"
 
 peddy:
+    mem_mb: 50000
+    disk_mb: 64000
     threads: 7
     env_yaml: "../envs/peddy_v0.1.yaml"
     glances: " "  # glances --time 30 --stdout-csv now,cpu,diskio,mem,memswap,system,alert "
@@ -1094,6 +1561,7 @@ peddy:
 prep_for_concordance_check:
     threads: 2
     partition: "i8"
+    mem_mb: 50000
 
 picard:
     threads: 7
@@ -1109,11 +1577,14 @@ qualimap:
     numactl: ""
     partition: "i8"
 
+rtg_vcfeval_roi:
+    threads: 4
 rtg_vcfeval:
-    threads: 7
-    mem_mb: 16000
-    parse_mem_mb: 8000
-    env_yaml: "../envs/rtgtools_v0.1.yaml"
+    hiomr2_callset: "hard_vcf"
+    threads: 4
+    mem_mb: 650000
+    parse_mem_mb: 128000
+    env_yaml: "../envs/rtgtools_v0.2.yaml"
     ld_preload: " "
     partition: "i8"
     partition_other: "i192,i128,i8"
@@ -1130,10 +1601,11 @@ sentieon_haplocaller:
 
 rtg_vcfstats:
     threads: 7
-    env_yaml: "../envs/rtgtools_v0.1.yaml"
+    env_yaml: "../envs/rtgtools_v0.2.yaml"
     ld_preload: "  "
     partition: "i8"
     partition_other: "i192"
+    mem_mb: 50000
 
 sambamba_markdups:
     threads: 7
@@ -1153,85 +1625,139 @@ samtools_markdups:
     partition: "i8"
 
 sentieon:
-    driver_path: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bin/sentieon"
+    driver_path: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
     threads: 7
     bwa_threads: 7
     benchmark_runs: 0
     max_mem: "50G"
     sent_opts: " -k 19 -Y -M -K 10000000  "
-    env_yaml: "../envs/sentieon_v0.1.yaml"
+    env_yaml: "../envs/sentieon_v0.4.yaml"
     partition: "i8"
     sort_thread_mem: "100M"
     sort_threads: 4
     mem_mb: 200000
     igz:   " igzip -cd -T 2 "
     mbuffer: " | mbuffer -m 1G -q -s 128k "
-    bwa_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonIlluminaWGS2.2.bundle/bwa.model"
+    bwa_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaWGS2.2.bundle/bwa.model"
     constraint: ""
 
 sentieon_cgt7p:
-    driver_path: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bin/sentieon"
+    driver_path: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
     threads: 7
     bwa_threads: 7
     benchmark_runs: 0
     max_mem: "50G"
     sent_opts: " -k 19 -Y -M -K 10000000  "
-    env_yaml: "../envs/sentieon_v0.1.yaml"
+    env_yaml: "../envs/sentieon_v0.4.yaml"
     partition: "i8"
     sort_thread_mem: "100M"
     sort_threads: 4
     mem_mb: 200000
     igz:   " igzip -cd -T 2 "
     mbuffer: " | mbuffer -m 1G -q -s 128k "
-    bwa_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/DNAscopeMGIWGS2.1.bundle/bwa.model"
+    bwa_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/DNAscopeMGIWGS2.1.bundle/bwa.model"
     read_group_platform: "DNBSEQ"
     constraint: ""
 
 sent_aln_sort_snv:
     threads: 7
+    dragen_threads: 7
     benchmark_runs: 0
-    env_yaml: "../envs/sentieon_v0.1.yaml"
-    mem_mb: 50000
-    partition: "i8"
-    constraint: ""
-    bench_repeat: 0
-    hapl: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/hprc-v2.0-mc-grch38.hapl"
-    gbz: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/hprc-v2.0-mc-grch38.gbz"
-    model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonIlluminaPangenomeRealignWGS1.0.bundle/SentieonIlluminaPangenomeRealignWGS1.0.bundle"
-    pop_vcf: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/pop-v20g41-20251216.vcf.gz"
-    canonical_bed: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hg38_canonical.bed"
-    dbsnp: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/gatk/Homo_sapiens_assembly38.dbsnp138.vcf.gz"
-    pcr_free: "true"
-
-sentieon_pangenome_sr:
-    threads: 7
     env_yaml: "../envs/sent_pangenome_v0.1.yaml"
     mem_mb: 50000
     partition: "i8"
     constraint: ""
+    distribution: "block"
+    exclude: ""
+    include: ""
+    exclusive: ""
+    bench_repeat: 0
+    hapl: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hprc-v2.0-mc-grch38.hapl"
+    gbz: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hprc-v2.0-mc-grch38.gbz"
+    model_mode: "current"
+    model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaPangenomeRealignWGS1.2.bundle"
+    prior_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaPangenomeRealignWGS1.0.bundle/SentieonIlluminaPangenomeRealignWGS1.0.bundle"
+    pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20-20260528.vcf.gz"
+    prior_pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20g41-20251216.vcf.gz"
+    canonical_bed: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hg38_canonical.bed"
+    dbsnp: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/gatk/Homo_sapiens_assembly38.dbsnp138.vcf.gz"
+    pcr_free: "true"
+
+dragen_pangenome:
+    downsample_seed: 7
+    enabled: false
+    binary: "/opt/edico/bin/dragen"
+    expected_version: "13.031.818.4.5.4"
+    ref_dir: "/fsx/references/runtime_assets/tool_specific_resources/dragen/ilmn/hg38-alt_masked.graph.cnv.hla.methyl_cg.rna_v6"
+    license_file: "/home/ubuntu/.config/dragen/lic_creds.txt"
+    population_b_allele_vcf: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/gatk/1000G_phase1.snps.high_confidence.hg38.vcf.gz"
+    concordance_source: "snv"
+    scratch_dir: "/scratch"
+    threads: 7
+    env_yaml: "../envs/dragen_native_v0.1.yaml"
+    mem_mb: 50000
+    partition: "dragen-ondemand"
+    constraint: ""
+    distribution: "block"
+    exclude: ""
+    include: ""
+    exclusive: ""
+    bench_repeat: 0
+
+sentieon_pangenome_sr:
+    threads: 7
+    env_yaml: "../envs/sent_pangenome_v0.2.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    mem_mb: 50000
+    partition: "i8"
+    constraint: ""
+    distribution: "block"
+    exclude: ""
+    include: ""
+    exclusive: ""
     bench_repeat: 0
     gbz: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hprc-v2.0-mc-grch38.gbz"
     hapl: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hprc-v2.0-mc-grch38.hapl"
-    model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonIlluminaPangenomeRealignWGS1.0.bundle/SentieonIlluminaPangenomeRealignWGS1.0.bundle"
-    pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20g41-20251216.vcf.gz"
+    model_mode: "current"
+    model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaPangenomeRealignWGS1.2.bundle"
+    prior_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaPangenomeRealignWGS1.0.bundle/SentieonIlluminaPangenomeRealignWGS1.0.bundle"
+    pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20-20260528.vcf.gz"
+    prior_pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20g41-20251216.vcf.gz"
     canonical_bed: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hg38_canonical.bed"
     dbsnp: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/gatk/Homo_sapiens_assembly38.dbsnp138.vcf.gz"
     pcr_free: "true"
 
 sentieon_pangenome_ug:
     threads: 7
-    env_yaml: "../envs/pangenome_ultima_v0.1.yaml"
+    env_yaml: "../envs/pangenome_ultima_v0.2.yaml"
+    sentieon_bin: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bin/sentieon"
+    input_cram_contig_policy: "canonical_reference_only"
+    input_cram_reference: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/Homo_sapiens_assembly38.fasta"
+    input_cram_canonicalize_threads: 7
+    input_cram_canonicalize_mem_mb: 50000
     mem_mb: 50000
     partition: "i8"
     constraint: ""
+    distribution: "block"
+    exclude: ""
+    include: ""
+    exclusive: ""
     bench_repeat: 0
     gbz: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hprc-v2.0-mc-grch38.gbz"
     hapl: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hprc-v2.0-mc-grch38.hapl"
-    model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonUltimaPangenomeRealignWGS1.0.bundle/SentieonUltimaPangenomeRealignWGS1.0.bundle"
+    model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonUltimaPangenomeRealignWGS1.3.bundle"
     pop_vcf: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/pop-v20g41-20251216.vcf.gz"
     canonical_bed: "/fsx/references/genomic_data/organism_references/H_sapiens/panhg38/hg38_canonical.bed"
     dbsnp: "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/gatk/Homo_sapiens_assembly38.dbsnp138.vcf.gz"
-    pcr_free: "true"
+    hg38_sentpgs_chrms: "19-20"
+    hg38_broad_sentpgs_chrms: "19-20"
+    b37_sentpgs_chrms: "19-20"
+    shard_threads: 7
+    shard_mem_mb: 50000
+    shard_partition: "i8"
+    concat_threads: 4
+    concat_mem_mb: 50000
+    concat_partition: "i8"
 
 sentieon_gatk:
     threads: 7
@@ -1246,7 +1772,7 @@ sentieon_gatk:
     mem_mb: 200000
     igz:   " igzip -cd -T 2 "
     mbuffer: " | mbuffer -m 1G -q -s 128k "
-    bwa_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/SentieonIlluminaWGS2.2.bundle/bwa.model"
+    bwa_model: "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/SentieonIlluminaWGS2.2.bundle/bwa.model"
     constraint: ""
     pop_vcf: ""
     hg38_sentieon_gatk_chrms: "1-24"
@@ -1271,9 +1797,9 @@ stargazer:
     partition: "i8"
 
 tiddit:
-    threads: 7
+    threads: 16
     min_sv_size: 10  # default is 100, min 10.
-    env_yaml: "../envs/tiddit_v0.1.yaml"
+    env_yaml: "../envs/tiddit_v0.4.yaml"
     ld_preload: " "
     partition: "i8"
 
@@ -1297,11 +1823,11 @@ vanilla:
 verifybamid2_contam:
     env_yaml: "../envs/verifybamid2_v0.1.yaml"
     threads: 4
-    mem_mb: 8000
+    mem_mb: 50000
     ld_preload: "  "
     partition: "i8"
     default_panel: "100k"
-    active_panels: ["100k"]
+    active_panels: []
     panels:
         1k:
             label: "chr20_random1000"
@@ -1309,7 +1835,7 @@ verifybamid2_contam:
             svd_prefix:
                 name: /fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/snp_vcfs/chr20_verbam/chr20.random1000.vcf.gz
             threads: 4
-            mem_mb: 8000
+            mem_mb: 50000
             partition: "i8"
         100k:
             label: "1000g_phase3_100k"
@@ -1317,7 +1843,7 @@ verifybamid2_contam:
             svd_prefix:
                 name: /fsx/references/runtime_assets/tool_specific_resources/verifybamid/hg38/100k/1000g.phase3.100k.b38.vcf.gz.dat
             threads: 8
-            mem_mb: 16000
+            mem_mb: 50000
             partition: "i8"
         1m:
             label: "daylily_snp_subset_1M"
@@ -1329,8 +1855,9 @@ verifybamid2_contam:
             partition: "i8"
 
 gatk_contam:
-    env_yaml: "../envs/gatkcontam_v0.1.yaml"
+    env_yaml: "../envs/gatkcontam_v0.2.yaml"
     threads: 4
+    pileup_threads: 4
     mem_mb: 80000
     java_heap_mb: 64000
     exclusive: ""
@@ -1341,11 +1868,10 @@ site_mix_contam:
     env_yaml: "../envs/site_mix_contam_v0.1.yaml"
     threads: 1
     partition: "i8"
-    sites_vcf: /fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/snp_vcfs/snp_subset_1M/filtered_vcfs/merged.500perchr.nosamp.sort.vcf.gz
     candidate_manifest: ""
-    min_depth: 4
+    min_depth: 3
     max_depth: 250
-    min_sites: 20
+    min_sites: 100
     min_af: 0.01
     max_af: 0.99
     max_sites: 0
@@ -1354,7 +1880,7 @@ site_mix_contam:
     pileup_region_size: 25000000
     donor_min_depth: 8
     max_contamination: 0.5
-    grid_step: 0.001
+    grid_step: 0.0005
     max_candidate_sources: 8
 
 contam_identity:
@@ -1367,7 +1893,7 @@ haplocheck:
     cloudgene_app: "haplocheck@1.2.2"
     input_modes: ["vcf"]
     threads: 4
-    mem_mb: 8000
+    mem_mb: 50000
     partition: "i8"
 
 read_haps:
@@ -1376,7 +1902,7 @@ read_haps:
     reliable_snp_file: /fsx/references/runtime_assets/tool_specific_resources/read_haps/high_quality_markers_deCODE_2015.txt.gz
     extra_args: ""
     threads: 4
-    mem_mb: 16000
+    mem_mb: 50000
     partition: "i8"
 
 relatedness:
@@ -1384,6 +1910,7 @@ relatedness:
     report_env_yaml: "../envs/report.yaml"
     threads: 4
     partition: "i8"
+    mem_mb: 2000
     somalier_sites_vcf: /fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/snp_vcfs/snp_subset_1M/filtered_vcfs/merged.500perchr.nosamp.sort.vcf.gz
     expected_relationships: ""
     relationship_thresholds:
@@ -1392,13 +1919,21 @@ relatedness:
         parent_child_max_ibs0: 2.0
         unrelated_max_relatedness: 0.20
 
+hiomr2_au_cram_fingerprint:
+    env_yaml: "../envs/somalier.yaml"
+    threads: 1
+    partition: "i8"
+    mem_mb: 50000
+    minimum_relatedness: 0.95
+    minimum_concordance: 0.95
+
 gen_samstats:
-    threads: 8
-    run_threadsa: 6
+    threads: 4
+    run_threadsa: 4
     run_threadsb: 1 # will be x2
     ld_preload: "   "
     partition: "i8"
-
+    mem_mb: 50000
 sentieon_qc_metrics:
     threads: 7
     partition: "i8"
@@ -1424,6 +1959,8 @@ calc_coverage_evenness_two:
     threads: 7
     ld_preload: " "
     partition: "i8"
+    mem_mb: 50000
+    window: 100000
 
 produce_fastqs_from_bams:
     threads: 4
@@ -1447,17 +1984,22 @@ hisat2:
     ldpre: " "
 
 seqfu:
-    threads: 7
-    env_yaml: "../envs/fastqc_v0.1.yaml"
+    threads: 6
+    env_yaml: "../envs/fastqc_v0.2.yaml"
     ld_preload: "  "
     partition: "i8"
+    mem_mb: 50000
 
 vep:
-    threads: 7
-    mem_mb: 16000
+    archive_disk_mb: 64000
+    enrichment_enabled: false
+    annotation_profile: baseline
+    resource_manifest: ""
+    threads: 4
+    mem_mb: 50000
     partition: "i8"
     concat_threads: 4
-    concat_mem_mb: 8000
+    concat_mem_mb: 50000
     concat_partition: "i8"
     hg38_vep_chrms: "1-25"
     hg38_broad_vep_chrms: "1-25"
@@ -1471,19 +2013,24 @@ vpot:
     threads: 7
     env_yaml: "../envs/vpot_v0.1.yaml"
     partition: "i8"
-    mem_mb: 16000
+    mem_mb: 50000
     extra: ""
 
 
 roche_downsample_bam:
     threads: 4
-    mem_mb: 16000
+    mem_mb: 50000
     partition: "i8"
+    constraint: ""
+    distribution: block
+    exclude: ""
+    include: ""
+    exclusive: ""
     env_yaml: "../envs/vanilla_v0.1.yaml"
 
 roche_gatk_haplotypecaller:
     threads: 4
-    mem_mb: 32000
+    mem_mb: 50000
     partition: "i8"
     container: "docker://broadinstitute/gatk-nightly:2025-08-19-4.6.2.0-17-g2a1f41bf3-NIGHTLY-SNAPSHOT"
     env_yaml: "../envs/roche_v0.1.yaml"
@@ -1491,13 +2038,37 @@ roche_gatk_haplotypecaller:
 
 roche_filter_variants:
     threads: 4
-    mem_mb: 16000
+    mem_mb: 50000
     partition: "i8"
     container: "docker://roche/sbxd-small-variant-caller:latest"
     env_yaml: "../envs/roche_v0.1.yaml"
 
 roche_rtg_vcfeval:
     threads: 4
-    mem_mb: 16000
+    mem_mb: 50000
     partition: "i8"
     env_yaml: "../envs/roche_v0.1.yaml"
+
+# Shared versioned concordance settings; exact frozen bindings stay in this clone.
+concordance:
+  schema: dayoa.concordance/1
+  frozen_bindings: config/concordance/resolved.json
+  samples:
+    HG002:
+      snv:
+        enabled: true
+        source:
+          mode: explicit
+          definitions_file: workflow/resources/concordance/hg002_smvar_v5q_v1.json
+      sv:
+        enabled: false
+        source:
+          mode: explicit
+          definitions_file: workflow/resources/concordance/hg002_regions_v1.json
+        truth:
+          release: v5.0q
+          sample: HG002
+          reference_build: GRCh38
+          vcf: /fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/controls/giab/sv/v5.0q/HG002/giabHCv5q/HG002_GRCh38_v5.0q_stvar.vcf.gz
+          tbi: /fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/controls/giab/sv/v5.0q/HG002/giabHCv5q/HG002_GRCh38_v5.0q_stvar.vcf.gz.tbi
+          benchmark_bed: /fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/controls/giab/sv/v5.0q/HG002/giabHCv5q/HG002_GRCh38_v5.0q_stvar.benchmark.bed

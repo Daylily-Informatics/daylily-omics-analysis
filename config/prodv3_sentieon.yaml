@@ -1,0 +1,14 @@
+# Recipe assignments and screened reference/model/graph paths come from the
+# canonical controller JSON. This layer provides only the versioned CPU profile.
+# Graph recipes require explicit runtime.kmc and runtime.vg file bindings in
+# the controller JSON. Select vg to match the supplied haplotype index format.
+sentieon_prodv3:
+  resources:
+    short_align: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 200000, disk_mb: 200000}
+    long_align: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 200000, disk_mb: 250000}
+    smd: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 64, mem_mb: 120000, disk_mb: 200000}
+    call: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 250000, disk_mb: 300000}
+    # The 400 GB graph budget requires a high-memory node. i192nvme also
+    # includes lower-memory nodes, and this executor places jobs by CPU count.
+    graph: {partition: "i128nvme,i192hugenvme,i384nvme", threads: 128, mem_mb: 400000, disk_mb: 500000}
+    segdup: {partition: "i128nvme,i192nvme,i192hugenvme,i384nvme", threads: 32, mem_mb: 48000, disk_mb: 60000}

@@ -109,7 +109,7 @@ rule multiqc_bcl2fq:
         cluster_sample="bcl2fqMQC_{config['b2fq_ruid']}",
         iop_d="results/bcl2fq_reports/"+config["b2fq_ruid"],
     conda:
-        "../envs/multiqc_v0.1.yaml"
+        "../envs/multiqc_v0.2.yaml"
     shell:
        """
        (ln -s {params.rud} results/bcl2fq_reports/{params.ru}) ;

@@ -1,17 +1,28 @@
 ---
 $schema: http://json-schema.org/draft-04/schema#
 
-description: Daylily sample metadata table (one row per biological sample).
+description: DayOA sample table (one row per aliquot, sample, or order).
+type: object
+additionalProperties: false
 properties:
-    RUNID:
-        type: string
     SAMPLEID:
         type: string
-    SAMPLESOURCE:
+        minLength: 1
+        description: Exact operator-supplied sample key. DayOA never rewrites it.
+    SAMPLE_EUID:
         type: string
+        description: Persisted owning-service sample EUID; DayOA never constructs it.
+    SPECIMEN_ID:
+        type: string
+        minLength: 1
+        description: Exact foreign key into specimens.tsv.
     SAMPLECLASS:
         type: string
-    BIOLOGICAL_SEX:
+    SAMPLE_TYPE:
+        type: string
+    SAMPLEUSE:
+        type: string
+    ORDER_TYPE:
         type: string
     CONCORDANCE_CONTROL_PATH:
         type: string
@@ -19,27 +30,24 @@ properties:
         type: string
     IS_NEGATIVE_CONTROL:
         type: string
-    SAMPLE_TYPE:
-        type: string
     TUM_NRM_SAMPLEID_MATCH:
         type: string
     EXTERNAL_SAMPLE_ID:
         type: string
-    N_X:
-        type: string
-    N_Y:
+    IDDNA_UID:
         type: string
     TRUTH_DATA_DIR:
         type: string
-    COMMENT:
+    SAMPLE_COMMENT:
         type: string
 required:
     - SAMPLEID
-    - SAMPLESOURCE
+    - SPECIMEN_ID
     - SAMPLECLASS
-    - BIOLOGICAL_SEX
+    - SAMPLE_TYPE
+    - SAMPLEUSE
+    - ORDER_TYPE
     - CONCORDANCE_CONTROL_PATH
     - IS_POSITIVE_CONTROL
     - IS_NEGATIVE_CONTROL
-    - SAMPLE_TYPE
     - EXTERNAL_SAMPLE_ID

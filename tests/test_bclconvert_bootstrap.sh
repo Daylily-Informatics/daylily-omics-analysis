@@ -22,7 +22,7 @@ DEMUX_FASTQC_PREP="workflow/scripts/prepare_bclconvert_demux_fastqc_inputs.py"
 RULE_FILE="workflow/rules/bclconvert.smk"
 COMMON_FILE="workflow/rules/common.smk"
 
-FIXTURE_DIR=".test_data/data/bclconvert"
+FIXTURE_DIR="tests/fixtures/bclconvert"
 FIXTURE_SHEET="${FIXTURE_DIR}/SampleSheet.csv"
 FIXTURE_SAMPLES="${FIXTURE_DIR}/samples.tsv"
 FIXTURE_FASTQ_LIST="${FIXTURE_DIR}/fastq_list.csv"
@@ -75,7 +75,7 @@ run_units_generator() {
   local sample_sheet_rows="$2"
   local units_out="$3"
   local stderr_out="$4"
-  local run_id="${5:-20260407_ILMN_training_instr_val_2}"
+  local run_id="${5:-EXAMPLE_RUN}"
   local libprep="${6:-PCR-FREE}"
   local seq_vendor="${7:-ILMN}"
   local seq_platform_override="${8:-}"
@@ -449,10 +449,10 @@ assert reader.fieldnames == [
 ]
 assert len(rows) == 2, rows
 assert all(row["SAMPLEID"] != "Undetermined" for row in rows)
-assert rows[0]["RUNID"] == "20260407_ILMN_training_instr_val_2"
+assert rows[0]["RUNID"] == "EXAMPLE_RUN"
 assert rows[0]["SEQ_PLATFORM"] == "NOVASEQ"
 assert rows[0]["ILMN_R1_PATH"].endswith("_R1_001.fastq.gz")
-assert rows[1]["SAMPLEID"] == "Beckman_XTR_1-2-200_180"
+assert rows[1]["SAMPLEID"] == "Demo_Library_2"
 ' "$units_out"
     exit_code=$?
   else
@@ -467,7 +467,7 @@ assert rows[1]["SAMPLEID"] == "Beckman_XTR_1-2-200_180"
 test_metrics_summary_outputs() {
   local tmpdir report_dir demux_out unknown_out hopping_out fastq_manifest_out rollup_json_out stderr exit_code
   tmpdir="$(mktemp -d)"
-  report_dir="$tmpdir/20260407_ILMN_training_instr_val_2/fastq/Reports"
+  report_dir="$tmpdir/EXAMPLE_RUN/fastq/Reports"
   mkdir -p "$report_dir"
   cp "$FIXTURE_DEMUX" "$report_dir/Demultiplex_Stats.csv"
   cp "$FIXTURE_FASTQ_LIST" "$report_dir/fastq_list.csv"
@@ -504,7 +504,7 @@ assert any(row["sample_id"] == "Undetermined" for row in demux_rows)
 assert len(unknown_rows) == 1, unknown_rows
 assert len(hopping_rows) == 0, hopping_rows
 assert len(manifest_rows) == 3, manifest_rows
-assert rollup["run_id"] == "20260407_ILMN_training_instr_val_2"
+assert rollup["run_id"] == "EXAMPLE_RUN"
 assert rollup["demultiplex_stats"]["total_pf_reads_by_lane"]["1"] == 1050
 assert rollup["demultiplex_stats"]["undetermined_reads_by_lane"]["1"] == 50
 assert rollup["top_unknown_barcodes_by_lane"]["1"][0]["reads"] == 12
@@ -522,7 +522,7 @@ assert rollup["top_unknown_barcodes_by_lane"]["1"][0]["reads"] == 12
 test_header_only_index_hopping_is_allowed() {
   local tmpdir report_dir demux_out unknown_out hopping_out fastq_manifest_out rollup_json_out stderr exit_code
   tmpdir="$(mktemp -d)"
-  report_dir="$tmpdir/20260407_ILMN_training_instr_val_2/fastq/Reports"
+  report_dir="$tmpdir/EXAMPLE_RUN/fastq/Reports"
   mkdir -p "$report_dir"
   cp "$FIXTURE_DEMUX" "$report_dir/Demultiplex_Stats.csv"
   cp "$FIXTURE_FASTQ_LIST" "$report_dir/fastq_list.csv"

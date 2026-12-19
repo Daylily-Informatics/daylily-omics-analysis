@@ -139,18 +139,9 @@ def parse_rule_summaries(workflow_root: Path) -> list[RuleSummary]:
 
 
 def sample_names(config_dir: Path) -> list[str]:
-    samples_path = config_dir / "samples.tsv"
-    if not samples_path.is_file():
-        return []
-    with samples_path.open("r", encoding="utf-8", newline="") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        if not reader.fieldnames:
-            return []
-        sample_column = "sample" if "sample" in reader.fieldnames else "Sample"
-        if sample_column not in reader.fieldnames:
-            sample_column = reader.fieldnames[0]
-        names = [str(row.get(sample_column, "")).strip() for row in reader]
-    return sorted({name for name in names if name})
+    from daylily_omics_analysis.analysis_inputs import load_analysis_inputs
+    inputs = load_analysis_inputs(config_dir / "controller_analysis_units_inputs.json")
+    return sorted({row["SAMPLEID"] for row in inputs.records["samples"]})
 
 
 def benchmark_stats(analysis_root: Path, genome_build: str) -> dict[str, dict[str, float | int]]:

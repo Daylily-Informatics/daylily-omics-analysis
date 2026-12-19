@@ -81,7 +81,7 @@ def _truvari_sv_samples():
     if unknown:
         raise WorkflowError(
             "Truvari SV truthsets are configured for sample IDs not present in "
-            f"config/samples.tsv: {unknown}"
+            f"controller_analysis_units_inputs.json samples: {unknown}"
         )
     return truth_samples
 

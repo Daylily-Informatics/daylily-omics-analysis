@@ -1,7 +1,7 @@
 import os
 
 #  Approximating coverage eveness by norm cov stddev and coofvar
-#  Early notes: https://docs.google.com/presentation/d/1b4_gStw5D8MDR89L95wvEuAr9I7Fm1Qn_LVREwNWrcM/edit#slide=id.gcd39261d0a_0_44
+#  Early notes: internal reference
 #  Math proof asserting NC stddev and/or coovar are good Evenness approximations:
 #  paper: Evaluation of the evenness score in next-generation sequencing | Journal of Human Genetics
 #     "the general evaluation presented in this paper reveals that in most circumstances the evenness score E of a NGS output can be predicted quite well by the standard deviation σ of the normalized data"

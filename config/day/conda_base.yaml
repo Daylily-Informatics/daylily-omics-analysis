@@ -80,4 +80,4 @@ dependencies:
   - zlib=1.2.13=h166bdaf_4
   - zstandard=0.18.0=py39h5eee18b_0
   - zstd=1.5.2=h3eb15da_6
-prefix: /home/jmajor/miniconda3
+prefix: /home/operator/miniconda3

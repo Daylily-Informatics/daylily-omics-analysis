@@ -46,9 +46,6 @@ rule peddy:
     params:
         cluster_sample=ret_sample,
         ld_preload=config["malloc_alt"]["ld_preload"],
-        sex_assumption_log=lambda wildcards: sample_sex_assumption_log(
-            wildcards, "Peddy"
-        ),
     benchmark:
         MDIR + "{sample}/benchmarks/{sample}.{alnr}.{ddup}.{snv}.peddy.bench.tsv"
     container:
@@ -61,9 +58,6 @@ rule peddy:
 
         mkdir -p "$(dirname "{log}")" "$(dirname "{output.done}")"
         : > "{log}"
-        if [ -n {params.sex_assumption_log:q} ]; then
-            printf '%s' {params.sex_assumption_log:q} >> "{log}"
-        fi
         rm -f "{output.done}" "{output.prefix}"
 
         printf 'running peddy\n' >> "{log}"

@@ -21,7 +21,7 @@
       "default_execution_profile": "local",
       "required_inputs": [],
       "targets": [
-        "help"
+        "--help"
       ],
       "options": [
         {
@@ -61,9 +61,9 @@
       "default_execution_profile": "slurm",
       "required_inputs": [
         {
-          "input_id": "workset_manifest",
-          "label": "Workset manifest",
-          "description": "A saved or uploaded workset manifest that will be staged into samples.tsv and units.tsv before launch.",
+          "input_id": "inputs_json",
+          "label": "Controller JSON",
+          "description": "A dayoa.analysis_inputs.v1 document staged in config/controller_analysis_units_inputs.json.",
           "required": true
         }
       ],
@@ -193,9 +193,9 @@
       "default_execution_profile": "slurm",
       "required_inputs": [
         {
-          "input_id": "workset_manifest",
-          "label": "Workset manifest",
-          "description": "A saved or uploaded workset manifest that will be staged into samples.tsv and units.tsv before launch.",
+          "input_id": "inputs_json",
+          "label": "Controller JSON",
+          "description": "A dayoa.analysis_inputs.v1 document staged in config/controller_analysis_units_inputs.json.",
           "required": true
         }
       ],
@@ -331,9 +331,9 @@
       "default_execution_profile": "slurm",
       "required_inputs": [
         {
-          "input_id": "workset_manifest",
-          "label": "Workset manifest",
-          "description": "A saved or uploaded workset manifest that will be staged into samples.tsv and units.tsv before launch.",
+          "input_id": "inputs_json",
+          "label": "Controller JSON",
+          "description": "A dayoa.analysis_inputs.v1 document staged in config/controller_analysis_units_inputs.json.",
           "required": true
         }
       ],

@@ -31,8 +31,11 @@ config/day_profiles/slurm/rule_config.yaml
 config/day_profiles/local/config.yaml
 config/day_profiles/local/profile_env.bash
 config/day_profiles/local/rule_config.yaml
+config/specimens.tsv
 config/samples.tsv
-config/units.tsv
+config/libraries.tsv
+config/runs.tsv
+config/run_dir_links/
 day_cmd.log
 daylily.failed_run
 daylily.successful_run
@@ -47,3 +50,17 @@ ssl/
 *.crt
 *.p12
 *.pfx
+
+# Frozen scientific request/bindings belong to each analysis capsule.
+/config/concordance/
+
+# Native terminal failure audit is retained runtime evidence, not source.
+/.dayoa_agent/terminal-failures/
+
+# Per-analysis inputs and native controller records
+/config/controller_analysis_units_inputs.json
+/status.json
+/config/day_profiles/*/.template-source.metadata
+/config/day_profiles/slurm_rhel/config.yaml
+/config/day_profiles/slurm_rhel/profile_env.bash
+/config/day_profiles/slurm_rhel/rule_config.yaml

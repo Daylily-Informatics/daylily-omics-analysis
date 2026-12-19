@@ -64,7 +64,7 @@ def test_render_workflow_command_normalizes_and_renders_kitchensink() -> None:
             "print_commands": True,
             "keep_going": True,
         },
-        input_context={"provided_inputs": ["workset_manifest"], "sample_count": 8},
+        input_context={"provided_inputs": ["inputs_json"], "sample_count": 8},
     )
 
     assert preview["valid"] is True
@@ -76,17 +76,19 @@ def test_render_workflow_command_normalizes_and_renders_kitchensink() -> None:
         "produce_all_dedup_cram",
     ]
     assert "-j" in preview["argv"]
-    assert "genome_build=hg38" in preview["argv"]
-    argv_text = " ".join(preview["argv"])
-    assert "multiqc_qc=" in argv_text
-    assert "enable_long_running" in argv_text
-    assert "aligners=['strobe','bwa2a','sent']" in preview["argv"]
-    assert "dedupers=['dmd']" in preview["argv"]
-    assert "snv_callers=['oct','sentd','deep19']" in preview["argv"]
-    assert "sv_callers=['tiddit','manta','dysgu']" in preview["argv"]
-    assert "htd_callers=['cyrius']" in preview["argv"]
+    assert "--config" not in preview["argv"]
+    path_index = preview["argv"].index("--inputs-json") + 1
+    assert preview["argv"][path_index] == "config/controller_analysis_units_inputs.json"
+    settings = preview["settings"]
+    assert settings["genome_build"] == "hg38"
+    assert settings["multiqc_qc"]["enable_long_running"] is True
+    assert settings["aligners"] == ["strobe", "bwa2a", "sent"]
+    assert settings["dedupers"] == ["dmd"]
+    assert settings["snv_callers"] == ["oct", "sentd", "deep19"]
+    assert settings["sv_callers"] == ["tiddit", "manta", "dysgu"]
+    assert settings["htd_callers"] == ["cyrius"]
     assert preview["shell_preview"].startswith(
-        "source dyoainit && dy-a slurm hg38 && dy-r "
+        "source dyoainit\ndy-a slurm hg38\ndy-r "
     )
 
 
@@ -100,7 +102,7 @@ def test_render_workflow_command_rejects_missing_required_input() -> None:
     )
 
     assert preview["valid"] is False
-    assert "Workset manifest is required" in preview["validation_errors"][0]
+    assert "Controller JSON is required" in preview["validation_errors"][0]
     assert preview["argv"] == []
 
 
@@ -111,7 +113,7 @@ def test_render_workflow_command_rejects_unknown_workflow() -> None:
             genome_build="hg38",
             execution_profile="slurm",
             options={},
-            input_context={"provided_inputs": ["workset_manifest"], "sample_count": 1},
+            input_context={"provided_inputs": ["inputs_json"], "sample_count": 1},
         )
     except WorkflowCatalogError as exc:
         assert "Unknown workflow_id 'not-real'" in str(exc)
@@ -131,14 +133,14 @@ def test_render_workflow_command_reports_validation_errors_and_warnings() -> Non
             "dedupers": [],
             "snv_callers": [],
         },
-        input_context={"provided_inputs": ["workset_manifest"], "sample_count": 0},
+        input_context={"provided_inputs": ["inputs_json"], "sample_count": 0},
     )
 
     assert preview["valid"] is False
     assert preview["argv"] == []
     assert preview["shell_preview"] == ""
     assert preview["warnings"] == [
-        "No sample rows were detected from the current manifest selection."
+        "No sample rows were detected from the controller JSON."
     ]
     assert any(
         "Genome build 'b37' is not supported" in error
@@ -172,7 +174,7 @@ def test_render_workflow_command_accepts_string_option_values() -> None:
             "snv_callers": ["sentd", ""],
         },
         input_context={
-            "provided_inputs": ["workset_manifest", "workset_manifest"],
+            "provided_inputs": ["inputs_json", "inputs_json"],
             "sample_count": -5,
         },
     )
@@ -187,7 +189,7 @@ def test_render_workflow_command_accepts_string_option_values() -> None:
     assert preview["normalized_spec"]["options"]["snv_callers"] == ["sentd"]
     assert preview["normalized_spec"]["input_context"]["sample_count"] == 0
     assert preview["warnings"] == [
-        "No sample rows were detected from the current manifest selection."
+        "No sample rows were detected from the controller JSON."
     ]
 
 

@@ -58,7 +58,7 @@ TARGETS="produce_sentdhiomr_vcf produce_sentdhiomr_cnv produce_sentdhiomr_segdup
 for target in $TARGETS; do
     log "--- Target: $target ---"
     DRYLOG="$LOGDIR/dryrun_${target}_${TIMESTAMP}.log"
-    bash bin/day_run "$target" -n -p >"$DRYLOG" 2>&1
+    bin/dy_run "$target" --inputs-json config/controller_analysis_units_inputs.json -n -p >"$DRYLOG" 2>&1
     EXIT_CODE=$?
     log "  Exit code: $EXIT_CODE"
     if grep -q "IndexError" "$DRYLOG"; then

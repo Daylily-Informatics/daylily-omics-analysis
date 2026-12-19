@@ -159,7 +159,7 @@ RUN mkdir -p /conda-envs/dd55706e9804723885bc015e33761852
 COPY workflow/envs/mosdepth_v0.1.yaml /conda-envs/dd55706e9804723885bc015e33761852/environment.yaml
 
 # Conda environment:
-#   source: workflow/envs/multiqc_v0.1.yaml
+#   source: workflow/envs/multiqc_v0.2.yaml
 #   prefix: /conda-envs/a79b2570d62539822891587754f18437
 #   channels:
 #     - conda-forge
@@ -168,7 +168,7 @@ COPY workflow/envs/mosdepth_v0.1.yaml /conda-envs/dd55706e9804723885bc015e337618
 #   dependencies:
 #     - multiqc==1.27.1
 RUN mkdir -p /conda-envs/a79b2570d62539822891587754f18437
-COPY workflow/envs/multiqc_v0.1.yaml /conda-envs/a79b2570d62539822891587754f18437/environment.yaml
+COPY workflow/envs/multiqc_v0.2.yaml /conda-envs/a79b2570d62539822891587754f18437/environment.yaml
 
 # Conda environment:
 #   source: workflow/envs/peddy_v0.1.yaml

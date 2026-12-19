@@ -1,0 +1,46 @@
+bwa_mem2a_aln_sort:
+  disk_mb: 400000
+sentieon:
+  disk_mb: 400000
+  sort_threads: 32
+  sort_thread_mem: 2G
+sentieon_cgt7p:
+  disk_mb: 400000
+  sort_threads: 24
+  sort_thread_mem: 2G
+bwa_mem3_aln_sort:
+  env_yaml: ../envs/bwa_mem3_v0.2.yaml
+  partition: i128nvme,i192nvme,i192hugenvme,i384nvme
+  threads: 128
+  bwa_threads: 96
+  sort_threads: 24
+  mem_mb: 320000
+  disk_mb: 400000
+  sort_thread_mem: 4G
+  buffer_size: 32G
+  buffer_block_size: 2M
+  min_seed_length: 19
+  batch_bases: 2000000000
+  constraint: ''
+prodv3_alignment_merge:
+  env_yaml: ../envs/bwa_mem3_v0.2.yaml
+  partition: i128nvme,i192nvme,i192hugenvme,i384nvme
+  threads: 32
+  mem_mb: 16000
+  disk_mb: 250000
+fgumi_dedup:
+  env_yaml: ../envs/fgumi_v0.1.yaml
+  partition: i128nvme,i192nvme,i192hugenvme,i384nvme
+  prepare:
+    threads: 32
+    sort_memory: 24G
+    extract_memory: 8G
+    mem_mb: 48000
+    disk_mb: 400000
+  dedup:
+    threads: 64
+    sort_memory: 48G
+    dedup_memory: 8G
+    cram_sort_thread_mem: 1G
+    mem_mb: 90000
+    disk_mb: 600000

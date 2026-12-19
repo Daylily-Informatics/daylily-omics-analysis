@@ -1,5 +1,12 @@
 import os
 import sys
+import yaml
+from snakemake.exceptions import WorkflowError
+
+
+# Cluster jobs must use a shell path that exists on both the headnode and
+# compute nodes.  In particular, do not serialize a headnode-only Conda bash.
+shell.executable("/usr/bin/bash")
 
 
 # Resource scopes for Slurm execution.
@@ -12,58 +19,53 @@ resource_scopes:
     time="local",
 
 
-# Config files are merged into Snakemake's global config dict in declaration
-# order. Profile-specific settings come from config/day_profiles/<profile>/.
-configfile: f"config/global.yaml"
+# The materialized controller JSON is the sole runtime input configuration.
 
 # DAY_BIOME remains referenced by profile selection even though the workflow is
 # otherwise profile-driven.
-mg_biome = os.environ.get("DAY_BIOME", "AWSPC")
-mg_profile = os.environ.get("DAY_PROFILE", "na")
-if mg_biome in ["na"]:
-    mg_biome = "AWSPC"
+mg_biome = os.environ.get("DAY_BIOME")
+mg_profile = os.environ.get("DAY_PROFILE")
+if not mg_biome or not mg_profile:
+    raise WorkflowError("Activate the selected DayOA profile before launching dy-r.")
 
-if mg_biome in ["na"] or mg_profile in ["na"]:
-    print(
-        "please run 'source dyoainit --project <PROJECT> ; day-activate (profile);'",
-        file=sys.stderr,
-    )
 
 # Set workdir to the execution directory.
 wd = os.path.abspath(".")
+from daylily_omics_analysis.nvme_io import nvme_shell
 workdir: f"{wd}"
 
 
-# TODO: Replace this try block with explicit profile config loading.
-try:
-    print(f"loading global: {wd}/config/global_{mg_biome}.yaml", file=sys.stderr)
-    configfile: f"config/global_{mg_biome}.yaml"
-
-    print(
-        f"loading profile rule_config: {wd}/config/day_profiles/{mg_profile}/rule_config.yaml",
-        file=sys.stderr,
-    )
-    configfile: f"config/day_profiles/{mg_profile}/rule_config.yaml"
-
-    if config["valid_biome"] in [mg_biome]:
-        pass
-    else:
-        print(
-            f"The profile {mg_profile} is only valid in the compute environment "
-            f"{config['valid_biome']}; you are running from {mg_biome}."
-        )
-
-except Exception as e:
-    print("MISSING DAY_BIOME OR DAY_PROFILE", e, mg_biome)
-    raise Exception(
-        f"ERROR: {e}\n\nHave you executed: "
-        "'source dyoainit --project <PROJECT> ; dy-a (profilename)'? "
-        "Is the activated profile valid for this environment?"
-    )
-
+# All per-analysis records, runtime settings and provenance travel together.
+# Native freeze already incorporated the selected versioned tool/profile defaults.
+from daylily_omics_analysis.analysis_inputs import load_analysis_inputs
+_inputs_path = config.get("inputs_json")
+if not isinstance(_inputs_path, str) or not _inputs_path:
+    raise ValueError("DayOA requires dy-r --inputs-json <in-clone controller_analysis_units_inputs.json>; TSV/configfile input bundles are retired")
+_inputs_absolute = os.path.realpath(_inputs_path)
+if _inputs_absolute != os.path.join(wd, "config", "controller_analysis_units_inputs.json"):
+    raise ValueError("the canonical input file must be config/controller_analysis_units_inputs.json inside the analysis checkout")
+ANALYSIS_INPUTS = load_analysis_inputs(_inputs_absolute)
+INPUTS_JSON_PATH = str(ANALYSIS_INPUTS.path)
+if not isinstance(ANALYSIS_INPUTS.provenance.get("settings_materialization"), dict):
+    raise ValueError("controller configuration is not materialized; run dayoa inputs freeze before the first dry run")
+config.clear()
+config.update(ANALYSIS_INPUTS.settings)
+# These mappings describe complete explicit scopes, not additive defaults.
+_selected_hybrid = ANALYSIS_INPUTS.settings.get("sentdhiomr2", {})
+for _key in ("scoped_gvcf_shards", "faithful_hybrid_test"):
+    if _key in _selected_hybrid:
+        config["sentdhiomr2"][_key] = _selected_hybrid[_key]
+config["inputs_json"] = INPUTS_JSON_PATH
+config["run_context_only"] = ANALYSIS_INPUTS.kind == "run_qc"
+config["_analysis_input_provenance"] = dict(ANALYSIS_INPUTS.provenance)
 
 # Shared helpers used by rule modules.
 include: "rules/global_common.smk"
+
+# Cross-node intermediates must never enter an auto-exported result directory.
+from daylily_omics_analysis.workflow_scratch import shared_workdir, snv_chunks
+SNV_WORKDIR = shared_workdir(wd, MDIR)
+
 include: "rules/help.smk"
 
 

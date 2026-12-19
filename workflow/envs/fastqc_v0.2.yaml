@@ -1,0 +1,12 @@
+channels:
+  - conda-forge
+  - bioconda
+  - anaconda
+  - r
+  - defaults
+dependencies:
+  - openjdk=25.0.2=ha668962_0
+  - fastqc=0.11.9
+  - pigz
+  - seqfu
+  - seqkit

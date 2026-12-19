@@ -241,8 +241,8 @@ def test_analysis_inventory_discovers_results_multiqc_and_derivable_metadata(
         tmp_path / "config/units.tsv",
         (
             "SAMPLEID\tRUNID\tEXPERIMENTID\tLANEID\tBARCODEID\tLIBPREP\tSEQ_VENDOR\tSEQ_PLATFORM\n"
-            "HG002\tRUN42\tEXP1\t1\tBC01\tPCR-free\tLSMC\tNOVASEQ\n"
-            "HG003\tRUN42\tEXP2\t2\tBC02\tPCR-free\tLSMC\tNOVASEQ\n"
+            "HG002\tRUN42\tEXP1\t1\tBC01\tPCR-free\tDAYLILY\tNOVASEQ\n"
+            "HG003\tRUN42\tEXP2\t2\tBC02\tPCR-free\tDAYLILY\tNOVASEQ\n"
         ),
     )
     _write(
@@ -348,7 +348,7 @@ def test_analysis_inventory_discovers_results_multiqc_and_derivable_metadata(
         "run_qc_platform": "illumina",
         "sample_names": ["HG002", "HG003"],
         "sequencing_platforms": ["NOVASEQ"],
-        "sequencing_vendors": ["LSMC"],
+        "sequencing_vendors": ["DAYLILY"],
     }
     assert "sample:HG002" in run_qc_html["tags"]
     assert "sample:HG003" in run_qc_html["tags"]

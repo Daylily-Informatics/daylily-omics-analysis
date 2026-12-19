@@ -6,7 +6,7 @@ import yaml
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MULTIQC_ENV_YAML = "../envs/multiqc_v0.1.yaml"
+MULTIQC_ENV_YAML = "../envs/multiqc_v0.2.yaml"
 
 
 def _read(path: str) -> str:

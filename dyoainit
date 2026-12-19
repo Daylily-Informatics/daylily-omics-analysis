@@ -6,12 +6,16 @@
 # Ensure the script is sourced
 if [[ "${BASH_SOURCE[0]:-}" == "${0:-}" ]]; then
     echo "Error: This script must be sourced, not executed directly."
-    echo "Usage: source $0 [--project <project_name>] [--skip-project-check]"
+    echo "Usage: source $0 [--cluster-budget-name <cluster>] [--cost-center <cost_center>]"
+    echo "       [--skip-cluster-budget-check|--strict-cluster-budget-check]"
     exit 3
 fi
 
 region=""
-PROJECT="${PROJECT:-}"
+canonical_budget_env="${DYEC_CLUSTER_BUDGET_NAME:-}"
+canonical_cost_center_env="${DYEC_COST_CENTER_NAME:-}"
+cluster_budget_arg=""
+cost_center_arg=""
 DAYOA_PLATFORM="$(uname -s 2>/dev/null || echo unknown)"
 DAYOA_MAC_LOCAL=false
 if [[ "$DAYOA_PLATFORM" == "Darwin" ]]; then
@@ -19,7 +23,7 @@ if [[ "$DAYOA_PLATFORM" == "Darwin" ]]; then
 fi
 
 # Set default contact email if not already set
-export DAY_CONTACT_EMAIL="${DAY_CONTACT_EMAIL:-john@daylilyinformatics.com}"
+export DAY_CONTACT_EMAIL="${DAY_CONTACT_EMAIL:-}"
 
 # Source AWS ParallelCluster configuration to get the region
 if [[ -f "/etc/parallelcluster/cfnconfig" ]]; then
@@ -41,9 +45,10 @@ fi
 usage() {
     echo "This script initializes the Day CLI (commands aliased to dy-* )."
     echo "Region is autodetected as $region"
-    echo "Usage: source $0 [--project <project_name>] [--skip-project-check]"
-    echo "If --project is not specified, the default budget for the region is used: daylily-omics-analysis-${region}."
-    echo "Valid projects/budgets and authorized users:"
+    echo "Usage: source $0 [--cluster-budget-name <cluster>] [--cost-center <cost_center>]"
+    echo "       [--skip-cluster-budget-check|--strict-cluster-budget-check]"
+    echo "A remote headnode requires --cluster-budget-name or DYEC_CLUSTER_BUDGET_NAME."
+    echo "Valid cluster budgets and authorized users:"
     if [[ -f "/fsx/references/runtime_assets/budget_tags/pcluster-project-budget-tags.tsv" ]]; then
         cat "/fsx/references/runtime_assets/budget_tags/pcluster-project-budget-tags.tsv"
     else
@@ -101,21 +106,42 @@ if ! command_exists conda; then
     return 3
 fi
 
-# Parse input arguments
-SKIP_PROJECT_CHECK=false
+# DYEC supplies the canonical identities.
+SKIP_CLUSTER_BUDGET_CHECK=false
+STRICT_CLUSTER_BUDGET_CHECK=false
 DEACTIVATE=false
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
-        --project)
+        --cluster-budget-name)
             if [[ -z "${2:-}" ]]; then
-                echo "Error: --project requires a project name."
+                echo "Error: --cluster-budget-name requires a cluster name."
                 return 3
             fi
-            PROJECT="$2"
+            cluster_budget_arg="$2"
             shift 2
             ;;
-        --skip-project-check)
-            SKIP_PROJECT_CHECK=true
+        --cost-center)
+            if [[ -z "${2:-}" ]]; then
+                echo "Error: --cost-center requires a cost-center name."
+                return 3
+            fi
+            cost_center_arg="$2"
+            shift 2
+            ;;
+        --skip-cluster-budget-check)
+            if [[ "$STRICT_CLUSTER_BUDGET_CHECK" == true ]]; then
+                echo "Error: --skip-cluster-budget-check conflicts with --strict-cluster-budget-check."
+                return 3
+            fi
+            SKIP_CLUSTER_BUDGET_CHECK=true
+            shift
+            ;;
+        --strict-cluster-budget-check)
+            if [[ "$SKIP_CLUSTER_BUDGET_CHECK" == true ]]; then
+                echo "Error: --strict-cluster-budget-check conflicts with --skip-cluster-budget-check."
+                return 3
+            fi
+            STRICT_CLUSTER_BUDGET_CHECK=true
             shift
             ;;
         --deactivate)
@@ -140,7 +166,7 @@ if [[ "$DAYOA_MAC_LOCAL" == true ]]; then
         echo "Run: conda activate DAY-EC"
         return 3
     fi
-    SKIP_PROJECT_CHECK=true
+    SKIP_CLUSTER_BUDGET_CHECK=true
 fi
 
 # Check if DEACTIVATE flag is set
@@ -154,48 +180,84 @@ if [[ "$DEACTIVATE" == true ]]; then
 fi
 
 
-# Set default project name if not provided
+# Resolve the exact cluster budget identity and the execution cost center.
 cluster_config_file="/opt/parallelcluster/shared/cluster-config.yaml"
-BUDGET_ENFORCEMENT=""
+CLUSTER_BUDGET_ENFORCEMENT=""
+configured_cluster_budget=""
 if [[ -f "$cluster_config_file" ]]; then
-    BUDGET_ENFORCEMENT="$(cluster_config_tag_value "aws-parallelcluster-enforce-budget" "$cluster_config_file" || true)"
+    CLUSTER_BUDGET_ENFORCEMENT="$(cluster_config_tag_value "aws-parallelcluster-enforce-budget" "$cluster_config_file" || true)"
+    configured_cluster_budget="$(cluster_config_tag_value "aws-parallelcluster-project" "$cluster_config_file" || true)"
 fi
-if [[ -z "$PROJECT" ]]; then
+
+if [[ -n "$cluster_budget_arg" && -n "$canonical_budget_env" && "$cluster_budget_arg" != "$canonical_budget_env" ]]; then
+    echo "Error: --cluster-budget-name conflicts with DYEC_CLUSTER_BUDGET_NAME."
+    return 3
+fi
+if [[ -n "$cost_center_arg" && -n "$canonical_cost_center_env" && "$cost_center_arg" != "$canonical_cost_center_env" ]]; then
+    echo "Error: --cost-center conflicts with DYEC_COST_CENTER_NAME."
+    return 3
+fi
+
+cluster_budget_name="${cluster_budget_arg:-$canonical_budget_env}"
+if [[ -z "$cluster_budget_name" ]]; then
     if [[ "$DAYOA_MAC_LOCAL" == true ]]; then
-        PROJECT="dayoa-local-mac"
-        echo "Notice: macOS local mode active. Using project name: $PROJECT"
-    elif [[ -f "$cluster_config_file" ]]; then
-        PROJECT="$(cluster_config_tag_value "aws-parallelcluster-project" "$cluster_config_file" || true)"
-        if [[ -z "$PROJECT" ]]; then
-            echo "Error: Project tag aws-parallelcluster-project was not found in $cluster_config_file"
-            return 3
-        fi
-        echo "Notice: --project not set. Using default project name: $PROJECT"
+        cluster_budget_name="dayoa-local-mac"
+        echo "Notice: macOS local mode active. Using cluster budget: $cluster_budget_name"
     else
-        echo "Error: Cluster config file not found at /opt/parallelcluster/shared/cluster-config.yaml"
+        echo "Error: --cluster-budget-name or DYEC_CLUSTER_BUDGET_NAME is required on a remote headnode."
         return 3
     fi
 fi
 
-if [[ "$BUDGET_ENFORCEMENT" == "skip" && "$SKIP_PROJECT_CHECK" == false ]]; then
-    echo "Notice: Cluster config sets aws-parallelcluster-enforce-budget=skip; skipping project validation."
-    SKIP_PROJECT_CHECK=true
+if [[ -n "$configured_cluster_budget" && "$cluster_budget_name" != "$configured_cluster_budget" ]]; then
+    echo "Error: cluster budget '$cluster_budget_name' does not exactly match cluster '$configured_cluster_budget'."
+    return 3
+fi
+if [[ "$CLUSTER_BUDGET_ENFORCEMENT" == "skip" && "$SKIP_CLUSTER_BUDGET_CHECK" == false && "$STRICT_CLUSTER_BUDGET_CHECK" == false ]]; then
+    echo "Notice: cluster config sets aws-parallelcluster-enforce-budget=skip; skipping cluster-budget validation."
+    SKIP_CLUSTER_BUDGET_CHECK=true
 fi
 
-# Display the parsed values
-echo "Project: $PROJECT"
-echo "Skip Project Check: $SKIP_PROJECT_CHECK"
+cost_center_name="${cost_center_arg:-$canonical_cost_center_env}"
 
-# Export environment variables
-export DAY_PROJECT="$PROJECT"
+# Display and export only canonical execution identities.  A remote Slurm
+# activation performs the required non-empty check in bin/day_activate.
+echo "Cluster Budget: $cluster_budget_name"
+echo "Cost Center: ${cost_center_name:-<required for remote Slurm>}"
+echo "Skip Cluster Budget Check: $SKIP_CLUSTER_BUDGET_CHECK"
+echo "Strict Cluster Budget Check: $STRICT_CLUSTER_BUDGET_CHECK"
+
+# Export canonical environment variables and bind their deterministic context.
+export DYEC_CLUSTER_BUDGET_NAME="$cluster_budget_name"
+if [[ -n "$cost_center_name" ]]; then
+    export DYEC_COST_CENTER_NAME="$cost_center_name"
+else
+    unset DYEC_COST_CENTER_NAME
+fi
+unset PROJECT DAY_PROJECT DAYLILY_COST_CENTER
+unset TOTAL_BUDGET USED_BUDGET PERCENT_USED
 export DAY_AWS_REGION="$region"
 export AWS_ACCOUNT_ID="NA"
 
-# Skip project check if the flag is provided
-if [[ "$SKIP_PROJECT_CHECK" == false ]]; then
+if [[ -n "${DYEC_CLUSTER_BUDGET_NAME:-}" && -n "${DYEC_COST_CENTER_NAME:-}" ]]; then
+    _dayoa_cost_context_json="$(python3 -m daylily_omics_analysis.cost_context --execution local)" || {
+        echo "Error: unable to resolve the canonical DYEC cost context."
+        return 3
+    }
+    DYEC_COST_CONTEXT_SHA256="$(printf '%s' "$_dayoa_cost_context_json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["context_sha256"])')" || {
+        echo "Error: unable to extract the canonical DYEC cost-context hash."
+        return 3
+    }
+    export DYEC_COST_CONTEXT_SHA256
+else
+    unset DYEC_COST_CONTEXT_SHA256
+fi
+
+# Skip cluster-budget check if the flag is provided
+if [[ "$SKIP_CLUSTER_BUDGET_CHECK" == false || "$STRICT_CLUSTER_BUDGET_CHECK" == true ]]; then
     CURRENT_USER="$(day_current_user)"
     if [[ -z "$CURRENT_USER" ]]; then
-        echo "Error: USER is not set and id -un failed; cannot validate project budget authorization."
+        echo "Error: USER is not set and id -un failed; cannot validate cluster budget authorization."
         return 3
     fi
 
@@ -208,15 +270,15 @@ if [[ "$SKIP_PROJECT_CHECK" == false ]]; then
         return 3
     fi
 
-    # Validate the project for the current user
-    USER_PROJECTS=$(awk -F'\t' -v user="$CURRENT_USER" '$2 ~ user {print $1}' "$budget_file" | tr '\n' ',' | sed 's/,$//')
-    if [[ ! ",$USER_PROJECTS," =~ ",$PROJECT," ]]; then
-        echo "Error: Project '$PROJECT' is not valid for user '$CURRENT_USER'."
-        echo "Valid projects for '$CURRENT_USER': $USER_PROJECTS"
+    # Validate the cluster budget for the current user
+    AUTHORIZED_CLUSTER_BUDGETS=$(awk -F'\t' -v user="$CURRENT_USER" '$2 ~ user {print $1}' "$budget_file" | tr '\n' ',' | sed 's/,$//')
+    if [[ ! ",$AUTHORIZED_CLUSTER_BUDGETS," =~ ",$cluster_budget_name," ]]; then
+        echo "Error: cluster budget '$cluster_budget_name' is not valid for user '$CURRENT_USER'."
+        echo "Valid cluster budgets for '$CURRENT_USER': $AUTHORIZED_CLUSTER_BUDGETS"
         return 3
     fi
 else
-    echo "Skipping project validation as --skip-project-check was passed."
+    echo "Skipping cluster-budget validation as --skip-cluster-budget-check was passed."
 fi
 
 # Function to create a new AWS budget
@@ -232,17 +294,32 @@ is_nonnegative_number() {
     [[ "$1" =~ ^[0-9]+([.][0-9]+)?$ ]]
 }
 
-export TOTAL_BUDGET="NA"
-export USED_BUDGET="NA"
-export PERCENT_USED="NA"
+export DYEC_CLUSTER_BUDGET_LIMIT="NA"
+export DYEC_CLUSTER_BUDGET_CURRENCY=""
+export DYEC_CLUSTER_BUDGET_OBSERVED_AT=""
+export DYEC_CLUSTER_BUDGET_USED="NA"
+export DYEC_CLUSTER_BUDGET_PERCENT_USED="NA"
 
-if [[ "$SKIP_PROJECT_CHECK" == true ]]; then
+if [[ "$SKIP_CLUSTER_BUDGET_CHECK" == true && "$STRICT_CLUSTER_BUDGET_CHECK" == false ]]; then
+    # Reporting is independent of enforcement. Reuse an observed snapshot when
+    # day_activate sources dyoainit again with the same budget and region.
+    budget_observation_args=(--name "$cluster_budget_name" --region "$region")
+    if [[ "$DAYOA_MAC_LOCAL" == true ]]; then
+        budget_observation_args+=(--local)
+    fi
+    if budget_observation_exports="$(python3 -m daylily_omics_analysis.budget_observation "${budget_observation_args[@]}")"; then
+        eval "$budget_observation_exports"
+    else
+        export DYEC_CLUSTER_BUDGET_OBSERVATION_STATUS="unavailable"
+        export DYEC_CLUSTER_BUDGET_OBSERVATION_ERROR="Budget observation helper failed; see activation stderr."
+        echo "Warning: optional budget observation failed; existing enforcement policy is unchanged."
+    fi
     echo ""
     echo "________________________________________________________"
-    echo "AWS Budget lookup skipped for project '$PROJECT' in region '$region'."
-    echo "  Total: $TOTAL_BUDGET"
-    echo "  Used: $USED_BUDGET"
-    echo "  Percent Used: $PERCENT_USED"
+    echo "Cluster-budget enforcement skipped; observation: $DYEC_CLUSTER_BUDGET_OBSERVATION_STATUS."
+    echo "  Limit: $DYEC_CLUSTER_BUDGET_LIMIT"
+    echo "  Used: $DYEC_CLUSTER_BUDGET_USED"
+    echo "  Percent Used: $DYEC_CLUSTER_BUDGET_PERCENT_USED"
     echo "________________________________________________________"
 else
     # Get AWS Account ID
@@ -271,12 +348,12 @@ else
         return 3
     fi
 
-    # Check if the specified project budget exists
-    MATCHING_BUDGET=$(echo "$BUDGETS" | jq -c --arg project "$PROJECT" '[.Budgets[] | select(.BudgetName==$project)] | if length == 1 then .[0] else empty end')
+    # Check if the specified cluster budget exists
+    MATCHING_CLUSTER_BUDGET=$(echo "$BUDGETS" | jq -c --arg cluster_budget "$cluster_budget_name" '[.Budgets[] | select(.BudgetName==$cluster_budget)] | if length == 1 then .[0] else empty end')
 
-    if [[ -z "$MATCHING_BUDGET" ]]; then
-        echo "No matching AWS budget found for project '$PROJECT' in region '$region'."
-        echo "Available AWS Budgets (specify with the --project flag):"
+    if [[ -z "$MATCHING_CLUSTER_BUDGET" ]]; then
+        echo "No matching AWS budget found for cluster '$cluster_budget_name' in region '$region'."
+        echo "Available AWS budgets (specify with --cluster-budget-name):"
         echo "$BUDGETS" | jq -r '.Budgets[].BudgetName'
 
         read -p "Would you like to create a new budget? (y/n): " RESPONSE
@@ -289,43 +366,55 @@ else
     fi
 
     # Extract budget details
-    TOTAL_BUDGET=$(echo "$MATCHING_BUDGET" | jq -r ".BudgetLimit.Amount // empty")
-    USED_BUDGET=$(echo "$MATCHING_BUDGET" | jq -r ".CalculatedSpend.ActualSpend.Amount // empty")
+    cluster_budget_limit=$(echo "$MATCHING_CLUSTER_BUDGET" | jq -r ".BudgetLimit.Amount // empty")
+    cluster_budget_used=$(echo "$MATCHING_CLUSTER_BUDGET" | jq -r ".CalculatedSpend.ActualSpend.Amount // empty")
 
-    if ! is_nonnegative_number "$TOTAL_BUDGET" || ! is_nonnegative_number "$USED_BUDGET"; then
-        echo "Error: AWS budget response did not include numeric BudgetLimit.Amount and CalculatedSpend.ActualSpend.Amount values for project '$PROJECT'."
+    if ! is_nonnegative_number "$cluster_budget_limit" || ! is_nonnegative_number "$cluster_budget_used"; then
+        echo "Error: AWS budget response did not include numeric limit and spend values for cluster '$cluster_budget_name'."
         return 3
     fi
 
-    if ! awk -v total="$TOTAL_BUDGET" 'BEGIN { exit (total > 0 ? 0 : 1) }'; then
-        echo "Error: AWS budget total for project '$PROJECT' must be greater than zero."
+    if ! awk -v total="$cluster_budget_limit" 'BEGIN { exit (total > 0 ? 0 : 1) }'; then
+        echo "Error: AWS budget limit for cluster '$cluster_budget_name' must be greater than zero."
         return 3
     fi
 
     # Calculate usage percentage
-    PERCENT_USED=$(awk -v used="$USED_BUDGET" -v total="$TOTAL_BUDGET" 'BEGIN { printf "%.2f", (used / total) * 100 }')
+    cluster_budget_percent_used=$(awk -v used="$cluster_budget_used" -v total="$cluster_budget_limit" 'BEGIN { printf "%.2f", (used / total) * 100 }')
     percent_ret=$?
-    if [[ "$percent_ret" -ne 0 || -z "$PERCENT_USED" ]]; then
-        echo "Error: Unable to calculate budget usage percentage for project '$PROJECT'."
+    if [[ "$percent_ret" -ne 0 || -z "$cluster_budget_percent_used" ]]; then
+        echo "Error: Unable to calculate budget usage percentage for cluster '$cluster_budget_name'."
         return 3
     fi
 
-    export TOTAL_BUDGET
-    export USED_BUDGET
-    export PERCENT_USED
+    export DYEC_CLUSTER_BUDGET_CURRENCY="$(echo "$MATCHING_CLUSTER_BUDGET" | jq -r '.BudgetLimit.Unit // empty')"
+    export DYEC_CLUSTER_BUDGET_OBSERVED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    export DYEC_CLUSTER_BUDGET_LIMIT="$cluster_budget_limit"
+    export DYEC_CLUSTER_BUDGET_USED="$cluster_budget_used"
+    export DYEC_CLUSTER_BUDGET_PERCENT_USED="$cluster_budget_percent_used"
+    export DYEC_CLUSTER_BUDGET_OBSERVATION_STATUS="observed"
+    export DYEC_CLUSTER_BUDGET_OBSERVATION_ERROR=""
+    unset DYEC_CLUSTER_BUDGET_OBSERVATION_JSON
 
     # Display budget information
     echo ""
     echo "________________________________________________________"
-    echo "AWS Budget for project '$PROJECT' in region '$region':"
-    echo "  Total: $TOTAL_BUDGET USD"
-    echo "  Used: $USED_BUDGET USD"
-    echo "  Percent Used: $PERCENT_USED%"
+    echo "AWS budget for cluster '$cluster_budget_name' in region '$region':"
+    echo "  Limit: $DYEC_CLUSTER_BUDGET_LIMIT USD"
+    echo "  Used: $DYEC_CLUSTER_BUDGET_USED USD"
+    echo "  Percent Used: $DYEC_CLUSTER_BUDGET_PERCENT_USED%"
     echo "________________________________________________________"
 
-    # Check if the budget is exhausted
-    if awk -v pct="$PERCENT_USED" 'BEGIN { exit (pct >= 100 ? 0 : 1) }'; then
-        echo "Warning: Budget for project '$PROJECT' is exhausted!"
+    if awk -v pct="$DYEC_CLUSTER_BUDGET_PERCENT_USED" 'BEGIN { exit (pct >= 80 ? 0 : 1) }'; then
+        echo "Warning: cluster budget '$cluster_budget_name' is at or above 80% usage."
+    fi
+    if awk -v pct="$DYEC_CLUSTER_BUDGET_PERCENT_USED" 'BEGIN { exit (pct >= 100 ? 0 : 1) }'; then
+        if [[ "${DAY_PASS_ON_BUDGET_EXCEEDED:-}" == "true" ]]; then
+            echo "Warning: cluster budget '$cluster_budget_name' is exhausted; explicit warning-only override is active."
+        else
+            echo "Error: cluster budget '$cluster_budget_name' is exhausted."
+            return 3
+        fi
     fi
 fi
 
@@ -349,55 +438,25 @@ fi
 # Increase file descriptor limit
 ulimit -n 16384
 
-# Set Sentieon variables
+# Set Sentieon variables and require the dedicated license-server contract.
+sentieon_endpoint_helper="$DAY_ROOT/bin/util/sentieon_license_endpoint.bash"
+if [[ ! -f "$sentieon_endpoint_helper" ]]; then
+    echo "ERROR: Sentieon endpoint helper not found: $sentieon_endpoint_helper"
+    return 3
+fi
+source "$sentieon_endpoint_helper" || return 3
+
 if [[ "$DAYOA_MAC_LOCAL" == true ]]; then
     export SENTIEON_TMPDIR="$DAYOA_MAC_STATE_DIR/sentieon_tmp"
     export SENTIEON_INSTALL_DIR=""
-    export SENTIEON_LICENSE="${SENTIEON_LICENSE:-}"
+    sentieon_config_file="${DAYLILY_CLI_GLOBAL_CONFIG:-$DAY_ROOT/config/daylily_cli_global.yaml}"
 else
     export SENTIEON_TMPDIR='/dev/shm/'
-    export SENTIEON_INSTALL_DIR='/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02'
+    export SENTIEON_INSTALL_DIR='/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04'
     export PATH="$PATH:$SENTIEON_INSTALL_DIR/bin/"
     sentieon_config_file="${DAYLILY_CLI_GLOBAL_CONFIG:-$HOME/.config/daylily/daylily_cli_global.yaml}"
-
-    if [[ -n "${SENTIEON_LICENSE:-}" && -f "$SENTIEON_LICENSE" ]]; then
-        echo "Using explicit SENTIEON_LICENSE: $SENTIEON_LICENSE"
-    else
-        if [[ -n "${SENTIEON_LICENSE:-}" ]]; then
-            echo "ERROR: SENTIEON_LICENSE is set but the file does not exist: $SENTIEON_LICENSE"
-            return 3
-        fi
-
-        if [[ ! -f "$sentieon_config_file" ]]; then
-            echo "ERROR: Daylily config not found: $sentieon_config_file"
-            echo "Set SENTIEON_LICENSE to an explicit license file or configure daylily.sentieon_lic_path."
-            return 3
-        fi
-
-        sentieon_configured_license="$(awk '
-            $1 == "sentieon_lic_path:" {
-                $1 = ""
-                sub(/^[[:space:]]+/, "")
-                gsub(/^["'\'']|["'\'']$/, "")
-                print
-                found = 1
-                exit
-            }
-            END { exit(found ? 0 : 1) }
-        ' "$sentieon_config_file" 2>/dev/null || true)"
-        if [[ -z "$sentieon_configured_license" || "$sentieon_configured_license" == "null" ]]; then
-            echo "ERROR: daylily.sentieon_lic_path is missing from $sentieon_config_file"
-            echo "Set SENTIEON_LICENSE to an explicit license file or configure daylily.sentieon_lic_path."
-            return 3
-        fi
-        if [[ ! -f "$sentieon_configured_license" ]]; then
-            echo "ERROR: daylily.sentieon_lic_path does not exist: $sentieon_configured_license"
-            return 3
-        fi
-        export SENTIEON_LICENSE="$sentieon_configured_license"
-        echo "Using configured Sentieon license file: $SENTIEON_LICENSE"
-    fi
 fi
+dayoa_resolve_sentieon_license_endpoint "$sentieon_config_file" || return 3
 
 # Backup original PATH and PS1 if not already set
 export ORIG_PATH="${ORIG_PATH:-$PATH}"
@@ -445,14 +504,12 @@ fi
 # Define aliases
 alias day-activate="source bin/day_activate"
 alias day-deactivate="source bin/day_deactivate"
-alias day-run="bin/day_run"
 alias day-monitor="bin/day_monitor"
 alias dy-a="source bin/day_activate"
 alias dy-d="source bin/day_deactivate"
-alias dy-r="bin/day_run"
+alias dy-r="bin/dy_run"
 alias dy-m="bin/day_monitor"
-alias day-help="bin/day_run help"
-alias dy-h="bin/day_run help"
+alias dy-h="bin/dy_run --help"
 alias day-set-genome-build="source bin/day_set_genome_build"
 alias dy-g="source bin/day_set_genome_build"
 
@@ -484,8 +541,20 @@ if [[ "$DAYOA_MAC_LOCAL" == true ]]; then
     }
     echo "macOS local mode: using conda environment DAYOA."
 else
+    DAYOA_ENV_CONTRACT="config/day/day_env_contract.sh"
+    if [[ ! -f "$DAYOA_ENV_CONTRACT" ]]; then
+        echo "Error: DAYOA environment contract is missing: $DAYOA_ENV_CONTRACT"
+        return 1
+    fi
+    source "$DAYOA_ENV_CONTRACT" || {
+        echo "Error: Failed to load DAYOA environment contract: $DAYOA_ENV_CONTRACT"
+        return 1
+    }
+
     conda env list
-    # Ensure the DAYOA conda environment exists; build it if missing
+    # Create DAYOA only when the environment itself is absent. An existing
+    # environment is activated as-is; no Mermaid/Chrome readiness probe or
+    # installer re-entry occurs during initialization.
     if ! conda env list | awk '{print $1}' | grep -Fx "DAYOA" >/dev/null 2>&1; then
         echo "!Conda environment 'DAYOA' not found. Building it now..."
         echo " ... you might need to start from a new shell."
@@ -497,16 +566,24 @@ else
         else
             echo "DAYOA install success"
         fi
+    else
+        echo "DAYOA environment already exists; activating without rebuilding its runtime."
     fi
 
     conda activate DAYOA || {
-        echo "Error: Failed to activate 'DAYOA' conda  environment."
+        echo "Error: Failed to activate 'DAYOA' conda environment."
+        return 1
+    }
+
+    dayoa_export_mermaid_browser || {
+        echo "Error: Failed to select the declared DAYOA Chrome headless shell path."
+        return 1
     }
 fi
 
 
 # Final message
-echo "Day CLI initialized for project '$PROJECT' in region '$region'."
+echo "Day CLI initialized for cluster '$cluster_budget_name' and cost center '${cost_center_name:-<unset>}' in region '$region'."
 echo -e "The Daylily CLI is now available."
 echo -e "Available commands (tab completion is enabled for all):"
 echo  " "
@@ -514,7 +591,7 @@ echo -e "\t(day-activate / dy-a) [slurm|local] ([hg38|hg38_broad|b37])- Activate
 echo -e "\t                           "
 echo -e "\t{day-set-genome-build / dy-g) [b37|hg38|hg38_broad] - Set the genome build for the current environment."
 echo -e "\t                           "
-echo -e "\t(day-run / dy-r)          - Run a command in the current environment."
+echo -e "\t(dy-r)                  - Run a command in the current environment."
 echo -e "\t                           <tab> for exposed targets, -<tab> for all command line flags."
 echo -e "\t                           "
 echo -e "\t(day-monitor / dy-m)      - Monitor workflow status (Snakemake, SLURM, logs)."
@@ -526,32 +603,28 @@ echo -e "\t                           "
 echo -e "\t                           "
 echo -e "\t                           "
 echo -e "\t                           "
-echo -e "\t. To Stage Sample Data, see daylily-ephemeral-cluster docs for running ~/projects/daylily-ephemeral-cluster/bin/daylily-stage-analysis-samples-headnode "
-echo -e "\t  ... which once run, you will copy the samples.tsv and units.tsv files to config/ in this directory."                 
-echo -e "\t                           "
+echo -e "\t. Stage one controller_analysis_units_inputs.json through DYEC catalog launch."
+echo -e "\t  Keep it at config/controller_analysis_units_inputs.json inside this analysis clone."
 echo -e "\t(example): ACTIVATE AN ANALYSIS ENV\n"
 echo -e "\n"
 echo -e "\n"
 echo -e "\t\tdy-a slurm hg38 # or hg38_broad or b37\n"
 
-echo -e "\t(example): RUN ANALYSES\n"
-echo -e "\t\tcp .test_data/data/0.01xwgs_HG002_hg38.samples.tsv config/samples.tsv\n"
-echo -e "\t\tcp .test_data/data/0.01xwgs_HG002_hg38.units.tsv config/units.tsv\n"
-echo -e "\n"
+echo -e "\tUse the controller input staged in this clone. Run a dry plan with the appropriate target."
 echo -e "\t\t# Use target names directly (tab-complete available):\n"
-echo -e "\t\tdy-r produce_snv_concordances -p -k -j 20 -n   # Illumina short-read SNV concordance\n"
-echo -e "\t\tdy-r produce_alignstats -p -k -j 20 -n         # Alignment statistics\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_snv_concordances -p -k -j 20 -n   # Illumina short-read SNV concordance\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_alignstats -p -k -j 20 -n         # Alignment statistics\n"
 echo -e "\n"
 echo -e "\t\t# Platform-specific targets:\n"
-echo -e "\t\tdy-r produce_sentdont_vcf -p -k -j 20 -n       # ONT SNV calling\n"
-echo -e "\t\tdy-r produce_sentdpb_vcf -p -k -j 20 -n        # PacBio SNV calling\n"
-echo -e "\t\tdy-r produce_sentdug_vcf -p -k -j 20 -n        # Ultima SNV calling (use hg38_broad)\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_sentdont_vcf -p -k -j 20 -n       # ONT SNV calling\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_sentdpb_vcf -p -k -j 20 -n        # PacBio SNV calling\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_sentdug_vcf -p -k -j 20 -n        # Ultima SNV calling (use hg38_broad)\n"
 echo -e "\n"
 echo -e "\t\t# Hybrid workflow targets:\n"
-echo -e "\t\tdy-r produce_sentdhio_vcf -p -k -j 20 -n       # Hybrid Illumina+ONT CLI\n"
-echo -e "\t\tdy-r produce_sentdhuo_vcf -p -k -j 20 -n       # Hybrid Ultima+ONT CLI (use hg38_broad)\n"
-echo -e "\t\tdy-r produce_sentdhiom_vcf -p -k -j 20 -n      # Hybrid Illumina+ONT Modular\n"
-echo -e "\t\tdy-r produce_sentdhuom_vcf -p -k -j 20 -n      # Hybrid Ultima+ONT Modular (use hg38_broad)\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_sentdhio_vcf -p -k -j 20 -n       # Hybrid Illumina+ONT CLI\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_sentdhuo_vcf -p -k -j 20 -n       # Hybrid Ultima+ONT CLI (use hg38_broad)\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_sentdhiom_vcf -p -k -j 20 -n      # Hybrid Illumina+ONT Modular\n"
+echo -e "\t\tdy-r --inputs-json config/controller_analysis_units_inputs.json produce_sentdhuom_vcf -p -k -j 20 -n      # Hybrid Ultima+ONT Modular (use hg38_broad)\n"
 echo -e "\n"
 echo -e "\t\t# Remove -n to execute (not dry-run)\n"
 

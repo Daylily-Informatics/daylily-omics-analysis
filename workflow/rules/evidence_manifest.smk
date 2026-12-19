@@ -9,8 +9,7 @@ def _evidence_workflow_config_hash():
         "genome_build": config.get("genome_build", ""),
         "profile": os.environ.get("DAY_PROFILE", ""),
         "multiqc_qc": config.get("multiqc_qc", {}),
-        "samples_table_path": samples_table_path,
-        "units_table_path": units_table_path,
+        "inputs_json": INPUTS_JSON_PATH,
     }
     return hashlib.sha256(
         json.dumps(material, sort_keys=True, default=str).encode("utf-8")

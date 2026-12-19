@@ -1,0 +1,1459 @@
+#!/usr/bin/env bash
+
+_dayoa_bin_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+export SNAKEMAKE_SINGULARITY_CMD="${_dayoa_bin_dir}/dayoa_apptainer"
+# Declared DayOA mount contract. The producer reports NA where it is absent or
+# unreadable; it never hydrates inputs or changes permissions for telemetry.
+export SNAKEMAKE_BENCHMARK_LUSTRE_MOUNT=/fsx
+_dayoa_original_argv=("$@")
+_dayoa_dyec_catalog_key=""
+
+# Opt-in packaged engine: no installation, import-path repair or global change.
+_dayoa_required_engine_version=""
+_dayoa_engine_python="python"
+_dayoa_engine_python_explicit=false
+_dayoa_engine_args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dyec-catalog-key)
+            if [[ $# -lt 2 || -z "$2" || "$2" == -* || -n "$_dayoa_dyec_catalog_key" ]]; then
+                echo 'ERROR: --dyec-catalog-key requires one catalog key' >&2
+                exit 64
+            fi
+            _dayoa_dyec_catalog_key="$2"
+            shift 2
+            ;;
+        --engine-package-version)
+            if [[ $# -lt 2 || -z "$2" || "$2" == -* || -n "$_dayoa_required_engine_version" ]]; then
+                echo 'ERROR: --engine-package-version requires one exact version' >&2
+                exit 64
+            fi
+            _dayoa_required_engine_version="$2"
+            shift 2
+            ;;
+        --engine-python)
+            if [[ $# -lt 2 || "$2" != /* || "$_dayoa_engine_python_explicit" == true ]]; then
+                echo 'ERROR: --engine-python requires one explicit absolute interpreter path' >&2
+                exit 64
+            fi
+            _dayoa_engine_python="$2"
+            _dayoa_engine_python_explicit=true
+            shift 2
+            ;;
+        *) _dayoa_engine_args+=("$1"); shift ;;
+    esac
+done
+set -- "${_dayoa_engine_args[@]}"
+if [[ "$_dayoa_engine_python_explicit" == true && -z "$_dayoa_required_engine_version" ]]; then
+    echo 'ERROR: --engine-python requires --engine-package-version' >&2
+    exit 64
+fi
+export DAYOA_ENGINE_PACKAGE_VERSION="$_dayoa_required_engine_version"
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+    cat <<'DAYOA_HELP'
+Usage: dy-r --inputs-json config/controller_analysis_units_inputs.json TARGET [OPTIONS]
+
+The JSON contains run/source/specimen/sample/library/sequencing-input/AU records,
+analysis settings and provenance. External TSV input bundles and --configfile
+or --config analysis overrides are retired. Targets and engine options pass through.
+Use -n for the dry run; continue in the same capsule with only -n removed.
+--release-results-cache-on-success opts a successful live controller into native
+capsule cache release. It is off by default and never dispatches for a dry run.
+--dyec-catalog-key KEY records optional catalog provenance in MultiQC. DYEC
+catalog launches supply it automatically; manual invocations may omit it.
+DAYOA_HELP
+    exit 0
+fi
+
+if [[ "${1:-}" == "--version" ]]; then
+    python -c 'from importlib.metadata import version; print("daylily-omics-analysis " + version("daylily-omics-analysis"))'
+    exit $?
+fi
+
+_dayoa_status_helper="${_dayoa_bin_dir}/util/analysis_status.py"
+_dayoa_status_file=""
+_dayoa_status_repo_path=""
+_dayoa_status_analysis_root=""
+_dayoa_status_attempt_id=""
+_dayoa_status_initialized=false
+_dayoa_status_finalized=false
+_dayoa_status_direct=false
+
+_dayoa_status_mode_from_args() {
+    local _dayoa_status_arg
+    for _dayoa_status_arg in "$@"; do
+        case "$_dayoa_status_arg" in
+            -n|--dry-run|--dryrun)
+                printf '%s\n' dry_run
+                return 0
+                ;;
+        esac
+    done
+    printf '%s\n' live
+}
+
+_dayoa_status_json_array() {
+    python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@"
+}
+
+_dayoa_status_invoke() {
+    local _dayoa_status_action="$1"
+    shift
+    python3 "$_dayoa_status_helper" "$_dayoa_status_action" \
+        --status-path "$_dayoa_status_file" \
+        --repo-path "$_dayoa_status_repo_path" \
+        --analysis-root "$_dayoa_status_analysis_root" \
+        --attempt-id "$_dayoa_status_attempt_id" \
+        --quiet \
+        "$@"
+}
+
+_dayoa_status_finish_day_run() {
+    local _dayoa_status_exit_code="$1"
+    if [[ "$_dayoa_status_initialized" != "true" || "$_dayoa_status_finalized" == "true" ]]; then
+        return 0
+    fi
+    _dayoa_status_finalized=true
+    if ! _dayoa_status_invoke finish-day-run --exit-code "$_dayoa_status_exit_code"; then
+        echo "ERROR: unable to persist final day_run exit status to $_dayoa_status_file" >&2
+        return 1
+    fi
+}
+
+_dayoa_status_exit_trap() {
+    local _dayoa_status_exit_code="$?"
+    trap - EXIT
+    _dayoa_status_finish_day_run "$_dayoa_status_exit_code"
+    exit "$_dayoa_status_exit_code"
+}
+
+_dayoa_status_install_exit_trap() {
+    trap _dayoa_status_exit_trap EXIT
+}
+
+_dayoa_status_start_controller_bound_day_run() {
+    local _dayoa_status_argv_json
+    if [[ -z "${DAYLILY_STATUS_ATTEMPT_ID:-}" \
+        || -z "${DAYLILY_STATUS_REPO_PATH:-}" \
+        || -z "${DAYLILY_STATUS_ANALYSIS_ROOT:-}" \
+        || -z "${DAYLILY_STATUS_MODE:-}" ]]; then
+        echo "ERROR: incomplete DYEC execution-status v2 environment." >&2
+        return 1
+    fi
+    _dayoa_status_file="$DAYLILY_STATUS_FILE"
+    _dayoa_status_repo_path="$DAYLILY_STATUS_REPO_PATH"
+    _dayoa_status_analysis_root="$DAYLILY_STATUS_ANALYSIS_ROOT"
+    _dayoa_status_attempt_id="$DAYLILY_STATUS_ATTEMPT_ID"
+    _dayoa_status_argv_json="$(_dayoa_status_json_array "$_dayoa_bin_dir/dy_run" "${_dayoa_original_argv[@]}")" || return 1
+    _dayoa_status_invoke start-day-run --argv-json "$_dayoa_status_argv_json" || return 1
+    _dayoa_status_initialized=true
+    _dayoa_status_install_exit_trap
+}
+
+_dayoa_status_start_direct_day_run() {
+    local _dayoa_status_argv_json
+    local _dayoa_status_mode
+    if [[ "$_dayoa_status_initialized" == "true" ]]; then
+        return 0
+    fi
+    _dayoa_status_file="$DAY_ROOT/status.json"
+    _dayoa_status_repo_path="$DAY_ROOT"
+    _dayoa_status_analysis_root="$(dirname -- "$DAY_ROOT")"
+    _dayoa_status_attempt_id="$(python3 -c 'import uuid; print(uuid.uuid4())')" || return 1
+    _dayoa_status_mode="$(_dayoa_status_mode_from_args "$@")" || return 1
+    _dayoa_status_argv_json="$(_dayoa_status_json_array "$_dayoa_bin_dir/dy_run" "${_dayoa_original_argv[@]}")" || return 1
+    _dayoa_status_invoke start-direct-day-run \
+        --argv-json "$_dayoa_status_argv_json" \
+        --mode "$_dayoa_status_mode" || return 1
+    _dayoa_status_initialized=true
+    _dayoa_status_direct=true
+    _dayoa_status_install_exit_trap
+}
+
+_dayoa_status_start_snakemake() {
+    local _dayoa_status_argv_json
+    _dayoa_status_argv_json="$(_dayoa_status_json_array "${snakecmd[@]}")" || return 1
+    _dayoa_status_invoke start-snakemake --argv-json "$_dayoa_status_argv_json"
+}
+
+_dayoa_status_finish_snakemake() {
+    _dayoa_status_invoke finish-snakemake --exit-code "$1"
+}
+
+if [[ -n "${DAYLILY_STATUS_FILE:-}" && "${DAYLILY_STATUS_FINALIZED:-0}" != "1" ]]; then
+    _dayoa_status_start_controller_bound_day_run "$@" || exit 65
+fi
+
+timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+
+CONFIG_FILE="${DAYLILY_CLI_GLOBAL_CONFIG:-$HOME/.config/daylily/daylily_cli_global.yaml}"
+configured_tmpdir=$(yq -r '.daylily.sentieon_tmpdir' "$CONFIG_FILE")
+export TMPDIR="${DAYOA_RUNTIME_TMPDIR:-$configured_tmpdir}"
+mkdir -p "$TMPDIR";
+export TMP="$TMPDIR"
+export TEMP="$TMPDIR"
+
+if [[ "${DAY_REMOTE_EXE:-}" == "remote" ]]; then
+    echo "Remote call detected. Activating conda hack"
+    . "$HOME/miniconda3/etc/profile.d/conda.sh"
+    export PATH="/home/ubuntu/miniconda3/bin:$PATH"
+    conda activate DAYOA
+fi
+
+# Snakemake invokes conda from a child shell, where the parent shell function is
+# unavailable. Keep the executable selected by the active conda installation on PATH.
+if [[ -n "${CONDA_EXE:-}" ]]; then
+    if [[ ! -x "$CONDA_EXE" ]]; then
+        echo "ERROR: CONDA_EXE is not executable: $CONDA_EXE" >&2
+        exit 34
+    fi
+    export PATH="$PATH:$(dirname -- "$CONDA_EXE")"
+fi
+
+if [[ -z "${DAY_ROOT:-}" || -z "${DAY_PROFILE:-}" || -z "${DAY_PROFILE_DIR:-}" ]]; then
+    colr "ERROR: . dayiniy && day-activate [local|slurm] needs to have been run prior to dy-r."  "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit 33
+fi
+if [[ "$DAY_PROFILE" == "slurm" || "$DAY_PROFILE" == "slurm_rhel" ]]; then
+    _dayoa_source_root=$(cd -- "$_dayoa_bin_dir/.." && pwd -P)
+    if [[ -n "$_dayoa_required_engine_version" ]]; then
+        "$_dayoa_engine_python" -c 'import sys; from importlib.metadata import version; actual=version("daylily-omics-analysis"); expected=sys.argv[1]; sys.exit(0 if actual == expected else "Declared DayOA engine package is not installed: " + expected)' "$_dayoa_required_engine_version" || exit 65
+        "$_dayoa_engine_python" -m daylily_omics_analysis.cost_context --execution slurm >/dev/null
+        _dayoa_cost_context_rc=$?
+    else
+        python3 -m daylily_omics_analysis.cost_context --execution slurm >/dev/null
+        _dayoa_cost_context_rc=$?
+    fi
+    if [[ "$_dayoa_cost_context_rc" -ne 0 ]]; then
+        echo "ERROR: canonical DYEC cost context validation failed before workflow submission." >&2
+        exit 34
+    fi
+fi
+_dayoa_status_start_direct_day_run "$@" || exit 65
+if [[ ! -d "$DAY_PROFILE_DIR" ]]; then
+    colr "ERROR: Profile directory: $DAY_PROFILE_DIR does not exist." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit 3
+fi
+
+profile_env_script="$DAY_PROFILE_DIR/templates/profile_env.bash"
+if [[ -f "$DAY_PROFILE_DIR/profile_env.bash" ]]; then
+    profile_env_script="$DAY_PROFILE_DIR/profile_env.bash"
+fi
+if [[ ! -f "$profile_env_script" ]]; then
+    colr "ERROR: Profile environment script not found for $DAY_PROFILE_DIR." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit 3
+fi
+source "$profile_env_script"
+profile_env_ret_code=$?
+if [[ "$profile_env_ret_code" != "0" ]]; then
+    colr "ERROR: Profile environment script failed before Snakemake launch: $profile_env_script" "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit "$profile_env_ret_code"
+fi
+
+if [[ -z "$DAY_GENOME_BUILD" ]]; then
+    colr "ERROR: Genome build not set. Please run 'dy-g [b37|hg38]'." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit 3
+fi
+
+source bin/util/profile_freshness_warn.bash
+if [[ "$?" == "3" ]]; then
+    colr "ERROR: source bin/util/profile_freshness_warn.bash"  "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    return 4
+fi
+
+# Check if we're in the correct root
+if [[ "$(pwd)" != "$DAY_ROOT"* ]]; then
+    colr "|||<<<
+___________________
+
+    You are not in the correct DAY_ROOT
+
+    **>> DETECTED:     $PWD
+
+    **>> EXPECTED:     $DAY_ROOT
+
+    
+___________________
+
+    >>>|||" "$DY_ET0" "$DY_EB0" "$DY_ES1" 1>&2
+    echo ""
+    echo "Please run 'dy-d' and 'dy-a' from the intended analysis deployment directory."
+    exit 3
+fi
+
+
+
+# ---------------------------------------------------------------------------
+# Resolve explicitly named target aliases against the bundled registry.
+# Analysis settings belong to the controller document.
+_dedup_codes=()
+_aligner_codes=()
+_snv_caller_codes=()
+_sv_caller_codes=()
+_has_dedupers_config=false
+_has_aligners_config=false
+_has_snv_callers_config=false
+_has_sv_callers_config=false
+_is_dry_run=false
+_is_unlock=false
+_skip_concurrent_safeguard=false
+_release_results_cache_on_success=false
+_dayoa_direct_live_engine_succeeded=false
+_prune_failed_components=false
+_prune_no_call_components=false
+_prune_zero_len_components=false
+_prune_zero_rules_csv=""
+_sentieon_start_jitter=false
+_sentieon_start_jitter_jobs=""
+_isolated_conda_prefix=false
+_has_user_conda_prefix=false
+_produce_rulegraph=false
+_produce_filegraph=false
+_produce_dag=true
+_seen_produce_rulegraph=false
+_seen_produce_filegraph=false
+_seen_produce_dag=false
+_has_native_preflight_action=false
+_dy_forward_args=()
+_inputs_json=""
+_DY_TARGET_REGISTRY="${DAY_ROOT:-.}/config/workflow_target_aliases.tsv"
+
+_dy_add_auto_code() {
+    local _kind="$1"
+    local _code="$2"
+    case "$_kind" in
+        aligner)     _aligner_codes+=("$_code") ;;
+        deduper)     _dedup_codes+=("$_code") ;;
+        snv_caller)  _snv_caller_codes+=("$_code") ;;
+        sv_caller)   _sv_caller_codes+=("$_code") ;;
+    esac
+}
+
+_dy_add_registry_target_codes() {
+    local _target="$1"
+    local _kind="$2"
+    local _rtarget _rkind _rcode _rstatus _rdelegates
+    [[ -f "$_DY_TARGET_REGISTRY" ]] || return 0
+    while IFS=$'\t' read -r _rtarget _rkind _rcode _rstatus _rdelegates; do
+        [[ "$_rtarget" == "$_target" && "$_rkind" == "$_kind" ]] || continue
+        if [[ "$_rcode" == "all" ]]; then
+            local _atarget _akind _acode _astatus _adelegates
+            while IFS=$'\t' read -r _atarget _akind _acode _astatus _adelegates; do
+                [[ "$_akind" == "$_kind" && "$_astatus" == "current" && "$_acode" != "all" ]] || continue
+                _dy_add_auto_code "$_kind" "$_acode"
+            done < "$_DY_TARGET_REGISTRY"
+        else
+            _dy_add_auto_code "$_kind" "$_rcode"
+        fi
+    done < "$_DY_TARGET_REGISTRY"
+}
+
+_dy_unique_csv() {
+    printf '%s\n' "$@" | awk 'NF && !seen[$0]++' | paste -sd, -
+}
+
+_dy_require_positive_int() {
+    local _value="$1"
+    local _name="$2"
+    if [[ ! "$_value" =~ ^[1-9][0-9]*$ ]]; then
+        colr "ERROR: $_name must be a positive integer; got '$_value'." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        exit 64
+    fi
+}
+
+_dy_set_producer_option() {
+    local _option="$1"
+    local _value
+    _value=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
+    if [[ "$_value" != "true" && "$_value" != "false" ]]; then
+        colr "ERROR: $_option requires true or false; got '$2'." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        exit 64
+    fi
+    case "$_option" in
+        --produce-rulegraph)
+            if [[ "$_seen_produce_rulegraph" == "true" ]]; then
+                colr "ERROR: $_option may be specified only once." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _seen_produce_rulegraph=true
+            _produce_rulegraph="$_value"
+            ;;
+        --produce-filegraph)
+            if [[ "$_seen_produce_filegraph" == "true" ]]; then
+                colr "ERROR: $_option may be specified only once." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _seen_produce_filegraph=true
+            _produce_filegraph="$_value"
+            ;;
+        --produce-dag)
+            if [[ "$_seen_produce_dag" == "true" ]]; then
+                colr "ERROR: $_option may be specified only once." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _seen_produce_dag=true
+            _produce_dag="$_value"
+            ;;
+    esac
+}
+
+while [[ "$#" -gt 0 ]]; do
+    _arg="$1"
+    case "$_arg" in
+        --inputs-json)
+            if [[ -n "$_inputs_json" || "$#" -lt 2 || "$2" == -* ]]; then
+                echo "ERROR: --inputs-json requires exactly one in-clone JSON path." >&2
+                exit 64
+            fi
+            _inputs_json="$2"
+            shift 2
+            continue
+            ;;
+        --inputs-json=*)
+            if [[ -n "$_inputs_json" || -z "${_arg#*=}" ]]; then
+                echo "ERROR: --inputs-json requires exactly one in-clone JSON path." >&2
+                exit 64
+            fi
+            _inputs_json="${_arg#*=}"
+            shift
+            continue
+            ;;
+        --config|--config=*|--configfile|--configfile=*|--configfiles|--configfiles=*|--manifest-dir|--manifest-dir=*|--run-context-file|--run-context-file=*|--runtime-config-file|--runtime-config-file=*)
+            echo "ERROR: external TSV/YAML settings are retired; use --inputs-json with records, settings and provenance in one file." >&2
+            exit 64
+            ;;
+        --prune-failed-components)
+            if [[ "$_prune_failed_components" == "true" ]]; then
+                colr "ERROR: --prune-failed-components may be specified only once." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _prune_failed_components=true
+            shift
+            continue
+            ;;
+        --prune-no-call-components)
+            if [[ "$_prune_no_call_components" == "true" ]]; then
+                colr "ERROR: --prune-no-call-components may be specified only once." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _prune_no_call_components=true
+            shift
+            continue
+            ;;
+        --prune-zero-len-components)
+            if [[ "$_prune_zero_len_components" == "true" ]]; then
+                colr "ERROR: --prune-zero-len-components may be specified only once." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            if [[ "$#" -lt 2 || "$2" == -* ]]; then
+                colr "ERROR: --prune-zero-len-components requires one comma-separated rule list." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _prune_zero_len_components=true
+            _prune_zero_rules_csv="$2"
+            shift 2
+            continue
+            ;;
+        --prune-zero-len-components=*)
+            colr "ERROR: --prune-zero-len-components requires a separate comma-separated rule-list argument." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+            exit 64
+            ;;
+        --skip-concurrent-safeguard)
+            _skip_concurrent_safeguard=true
+            shift
+            continue
+            ;;
+        --release-results-cache-on-success)
+            _release_results_cache_on_success=true
+            shift
+            continue
+            ;;
+        --no-auto-stage-test-data)
+            echo "ERROR: automatic fixture staging is retired; supply one explicit --inputs-json configuration." >&2
+            exit 64
+            ;;
+        --produce-ursa-manifest|--produce-ursa-manifest=*|--ursa-manifest-exclude|--ursa-manifest-exclude=*|--produce-analysis-artifact-manifest|--produce-analysis-artifact-manifest=*|--analysis-artifact-manifest-exclude|--analysis-artifact-manifest-exclude=*)
+            colr "ERROR: $_arg is not a dy-r preflight option; request the product-scoped Snakemake manifest target instead." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+            exit 64
+            ;;
+        --produce-rulegraph|--produce-filegraph|--produce-dag)
+            if [[ "$#" -lt 2 ]]; then
+                colr "ERROR: $_arg requires true or false." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _dy_set_producer_option "$_arg" "$2"
+            shift 2
+            continue
+            ;;
+        --produce-rulegraph=*|--produce-filegraph=*|--produce-dag=*)
+            _dy_set_producer_option "${_arg%%=*}" "${_arg#*=}"
+            shift
+            continue
+            ;;
+        --isolated-conda-prefix)
+            _isolated_conda_prefix=true
+            shift
+            continue
+            ;;
+        --conda-prefix)
+            if [[ "$#" -lt 2 ]]; then
+                colr "ERROR: --conda-prefix requires a value." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _has_user_conda_prefix=true
+            _dy_forward_args+=("$_arg" "$2")
+            shift 2
+            continue
+            ;;
+        --conda-prefix=*)
+            _has_user_conda_prefix=true
+            _dy_forward_args+=("$_arg")
+            shift
+            continue
+            ;;
+        --sentieon-start-jitter)
+            _sentieon_start_jitter=true
+            shift
+            continue
+            ;;
+        -j|--jobs|--cores)
+            if [[ "$#" -lt 2 ]]; then
+                colr "ERROR: $_arg requires a positive integer value." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+            fi
+            _dy_require_positive_int "$2" "$_arg"
+            _sentieon_start_jitter_jobs="$2"
+            _dy_forward_args+=("$_arg" "$2")
+            shift 2
+            continue
+            ;;
+        -j[1-9]*)
+            _sentieon_start_jitter_jobs="${_arg#-j}"
+            _dy_require_positive_int "$_sentieon_start_jitter_jobs" "-j"
+            _dy_forward_args+=("$_arg")
+            shift
+            continue
+            ;;
+        --jobs=*|--cores=*)
+            _sentieon_start_jitter_jobs="${_arg#*=}"
+            _dy_require_positive_int "$_sentieon_start_jitter_jobs" "${_arg%%=*}"
+            _dy_forward_args+=("$_arg")
+            shift
+            continue
+            ;;
+    esac
+    _dy_forward_args+=("$_arg")
+    shift
+done
+
+if [[ -z "$_inputs_json" ]]; then
+    echo "ERROR: dy-r requires --inputs-json <in-clone controller_analysis_units_inputs.json>. No default input discovery is supported." >&2
+    exit 64
+fi
+_dy_forward_args+=("--config" "inputs_json=$_inputs_json")
+
+if [[ "$_sentieon_start_jitter" == "true" ]]; then
+    if [[ -z "$_sentieon_start_jitter_jobs" ]]; then
+        colr "ERROR: --sentieon-start-jitter requires an explicit -j/--jobs/--cores positive integer." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        exit 64
+    fi
+    export DAYOA_SENTIEON_START_JITTER_MAX_SECONDS="11"
+    colr "...SENTIEON-JITTER: max_seconds=${DAYOA_SENTIEON_START_JITTER_MAX_SECONDS} (jobs=${_sentieon_start_jitter_jobs})" "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+else
+    unset DAYOA_SENTIEON_START_JITTER_MAX_SECONDS
+fi
+
+if [[ "$_isolated_conda_prefix" == "true" ]]; then
+    if [[ "$_has_user_conda_prefix" == "true" ]]; then
+        colr "ERROR: --isolated-conda-prefix cannot be combined with --conda-prefix." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        exit 64
+    fi
+    _dayoa_isolated_conda_prefix="$PWD/.snakemake/conda"
+    mkdir -p "$_dayoa_isolated_conda_prefix"
+    _dy_forward_args=("--conda-prefix" "$_dayoa_isolated_conda_prefix" "${_dy_forward_args[@]}")
+    colr "...CONDA-PREFIX: isolated=${_dayoa_isolated_conda_prefix}" "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+fi
+
+for _arg in "${_dy_forward_args[@]}"; do
+    _dy_add_registry_target_codes "$_arg" aligner
+    _dy_add_registry_target_codes "$_arg" deduper
+    _dy_add_registry_target_codes "$_arg" snv_caller
+    _dy_add_registry_target_codes "$_arg" sv_caller
+    # Check if user already specified these config keys
+    case "$_arg" in
+        dedupers=*)      _has_dedupers_config=true      ;;
+        aligners=*)      _has_aligners_config=true       ;;
+        snv_callers=*)   _has_snv_callers_config=true    ;;
+        sv_callers=*)    _has_sv_callers_config=true     ;;
+    esac
+    # Opt-in release needs an unambiguous native mode. A bundled short
+    # argument such as -pn could otherwise reach Snakemake as a dry run
+    # while the wrapper records a live attempt. Use separate option words.
+    if [[ "$_release_results_cache_on_success" == true && "$_arg" != -n \
+        && "$_arg" == -[^-]* && "${_arg#-}" == *n* ]]; then
+        echo "ERROR: cache release requires separate short options; use -n as a standalone dry-run flag and pass option values separately: $_arg" >&2
+        exit 64
+    fi
+    # Detect dry-run flags
+    case "$_arg" in
+        -n|--dry-run|--dryrun)  _is_dry_run=true  ;;
+    esac
+    case "$_arg" in
+        --unlock)  _is_unlock=true  ;;
+    esac
+    case "$_arg" in
+        --dag|--rulegraph|--filegraph|--summary|--detailed-summary)
+            _has_native_preflight_action=true
+            ;;
+    esac
+done
+
+_produces_preflight_artifacts=false
+if [[ "$_produce_rulegraph" == "true" || "$_produce_filegraph" == "true" || \
+      "$_produce_dag" == "true" ]]; then
+    _produces_preflight_artifacts=true
+fi
+if [[ "$_produces_preflight_artifacts" == "true" && "$_is_unlock" == "true" ]]; then
+    colr "ERROR: dy-r producer options cannot be combined with --unlock." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit 64
+fi
+_has_component_prune=false
+if [[ "$_prune_failed_components" == "true" || \
+      "$_prune_no_call_components" == "true" || \
+      "$_prune_zero_len_components" == "true" ]]; then
+    _has_component_prune=true
+fi
+# Packaging consumes native outputs without deleting them, including files
+# marked temp() by an upstream scientific rule. Cover public aggregate/rule
+# targets and explicit delivery/manifest file targets.
+_packaging_requested=false
+for _arg in "${_dy_forward_args[@]}"; do
+    case "$_arg" in
+        package_*|*packaging*|*deliveries/*|*package_manifest*|*bjuice*|produce_sentdhiomr2*kitchensink*|produce_materialized_packages|materialize_native_reference_package)
+            _packaging_requested=true
+            ;;
+    esac
+done
+if [[ "$_packaging_requested" == "true" ]]; then
+    if [[ "$_has_component_prune" == "true" ]]; then
+        colr "ERROR: packaging cannot be combined with component pruning; native outputs must remain in place." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        exit 64
+    fi
+    for _arg in "${_dy_forward_args[@]}"; do
+        case "$_arg" in
+            --delete-all-output|--delete-all-output=*|--delete-temp-output|--delete-temp-output=*)
+                colr "ERROR: packaging cannot be combined with output deletion." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+                exit 64
+                ;;
+        esac
+    done
+    _dy_forward_args+=("--notemp")
+    colr "...PACKAGING: preserving upstream temporary outputs (--notemp)." "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+fi
+if [[ "$_has_component_prune" == "true" && "$_is_unlock" == "true" ]]; then
+    colr "ERROR: component pruning cannot be combined with --unlock." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit 64
+fi
+if [[ "$_produces_preflight_artifacts" == "true" && "$_has_native_preflight_action" == "true" ]]; then
+    colr "ERROR: dy-r producer options cannot be combined with native --summary/--dag/--rulegraph/--filegraph actions." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    exit 64
+fi
+# Export auto-detected config as environment variables for common.smk.
+# This avoids Snakemake's --config nargs="*" consuming target names.
+if [[ ${#_dedup_codes[@]} -gt 0 ]] && [[ "$_has_dedupers_config" == "false" ]]; then
+    _dedup_csv=$(_dy_unique_csv "${_dedup_codes[@]}")
+    export _DY_AUTO_DEDUPERS="$_dedup_csv"
+    colr "...AUTO-CONFIG: dedupers=${_dedup_csv} (from target rules → env)" "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+fi
+
+if [[ ${#_aligner_codes[@]} -gt 0 ]] && [[ "$_has_aligners_config" == "false" ]]; then
+    _aligner_csv=$(_dy_unique_csv "${_aligner_codes[@]}")
+    export _DY_AUTO_ALIGNERS="$_aligner_csv"
+    colr "...AUTO-CONFIG: aligners=${_aligner_csv} (from target rules → env)" "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+fi
+
+if [[ ${#_snv_caller_codes[@]} -gt 0 ]] && [[ "$_has_snv_callers_config" == "false" ]]; then
+    _snv_csv=$(_dy_unique_csv "${_snv_caller_codes[@]}")
+    export _DY_AUTO_SNV_CALLERS="$_snv_csv"
+    colr "...AUTO-CONFIG: snv_callers=${_snv_csv} (from target rules → env)" "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+fi
+
+if [[ ${#_sv_caller_codes[@]} -gt 0 ]] && [[ "$_has_sv_callers_config" == "false" ]]; then
+    _sv_csv=$(_dy_unique_csv "${_sv_caller_codes[@]}")
+    export _DY_AUTO_SV_CALLERS="$_sv_csv"
+    colr "...AUTO-CONFIG: sv_callers=${_sv_csv} (from target rules → env)" "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+fi
+
+# Resolve report provenance once on the controller. Workers inherit these
+# values through the job environment and must not inspect Git on shared FSx.
+# Always refresh for this invocation so switching DAY_ROOT cannot reuse values
+# from a previously initialized analysis shell.
+# Use the release at this exact checkout for report and controller provenance.
+_dayoa_report_git_describe_args=(describe --tags --exact-match)
+if [[ -n "$_dayoa_required_engine_version" ]]; then
+    _dayoa_report_git_describe_args+=(--match "$_dayoa_required_engine_version")
+fi
+if ! DAYOA_WORKFLOW_GITTAG=$(timeout --kill-after=5s 30s git -C "$DAY_ROOT" "${_dayoa_report_git_describe_args[@]}") \
+    || ! DAYOA_WORKFLOW_GITCOMMIT=$(timeout --kill-after=5s 30s git -C "$DAY_ROOT" rev-parse HEAD) \
+    || ! DAYOA_WORKFLOW_GITBRANCH=$(timeout --kill-after=5s 30s git -C "$DAY_ROOT" rev-parse --abbrev-ref HEAD); then
+    echo "ERROR: could not resolve DayOA report provenance on the controller; workflow not started." >&2
+    exit 65
+fi
+DAYOA_WORKFLOW_GITHASH="${DAYOA_WORKFLOW_GITCOMMIT:0:7}"
+export DAYOA_WORKFLOW_GITTAG DAYOA_WORKFLOW_GITHASH DAYOA_WORKFLOW_GITCOMMIT DAYOA_WORKFLOW_GITBRANCH
+
+# Build the snakemake command — targets pass through unchanged.
+if [[ -n "$_dayoa_required_engine_version" ]]; then
+    snakecmd_init=("$_dayoa_engine_python" "-m" "snakemake" "--profile=$DAY_PROFILE_DIR" "${_dy_forward_args[@]}")
+else
+    snakecmd_init=("snakemake" "--profile=$DAY_PROFILE_DIR" "${_dy_forward_args[@]}")
+fi
+snakecmd=()
+for _arg in "${snakecmd_init[@]}"; do
+    if [[ "$_arg" == "--keep-temp" ]]; then
+        snakecmd+=("--notemp")
+    else
+        snakecmd+=("$_arg")
+    fi
+done
+
+# ---------------------------------------------------------------------------
+# Concurrent-controller safeguard
+#
+# Serialize initialization with one current-user, headnode-local flock lease.
+# The shared submitter records the first accepted sbatch job in a fresh receipt
+# for this invocation. Release once; an empty queue must never reacquire admission.
+# ---------------------------------------------------------------------------
+_dayoa_concurrent_safeguard_active=false
+_dayoa_concurrent_safeguard_lease_held=false
+_dayoa_concurrent_safeguard_user=""
+_dayoa_concurrent_safeguard_root=""
+_dayoa_concurrent_safeguard_lease_dir=""
+_dayoa_concurrent_safeguard_lease_file=""
+_dayoa_concurrent_safeguard_holder_file=""
+_dayoa_concurrent_safeguard_holder_pid=""
+_dayoa_concurrent_safeguard_holder_root=""
+_dayoa_concurrent_safeguard_controller_pid=""
+_dayoa_concurrent_safeguard_submission_file=""
+# Never inherit admission evidence from an outer or previous invocation.
+unset DAYOA_ADMISSION_SUBMISSION_FILE
+
+_dayoa_concurrent_safeguard_error() {
+    colr "ERROR: dy-r concurrent-controller safeguard refused to launch: $1" "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    return 66
+}
+
+_dayoa_concurrent_safeguard_wait() {
+    local _reason="$1"
+    colr "...CONCURRENT-SAFEGUARD: ${_reason}; checking admission again in 60 seconds." "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+    if ! sleep 60; then
+        _dayoa_concurrent_safeguard_error "foreground 60-second wait was interrupted."
+        return $?
+    fi
+    return 0
+}
+
+_dayoa_concurrent_safeguard_prepare_lease() {
+    local _uid _previous_umask
+    if ! command -v flock >/dev/null 2>&1; then
+        _dayoa_concurrent_safeguard_error "flock is unavailable."
+        return $?
+    fi
+    if ! _uid=$(id -u) || [[ ! "$_uid" =~ ^[0-9]+$ ]]; then
+        _dayoa_concurrent_safeguard_error "could not determine the current user ID for the admission lease."
+        return $?
+    fi
+    _dayoa_concurrent_safeguard_lease_dir="/tmp/dayoa-dyr-concurrent-safeguard-${_uid}"
+    _previous_umask=$(umask)
+    umask 077
+    mkdir -p "$_dayoa_concurrent_safeguard_lease_dir" || {
+        umask "$_previous_umask"
+        _dayoa_concurrent_safeguard_error "could not create the private admission-lease directory."
+        return $?
+    }
+    umask "$_previous_umask"
+    if [[ ! -d "$_dayoa_concurrent_safeguard_lease_dir" || -L "$_dayoa_concurrent_safeguard_lease_dir" || ! -O "$_dayoa_concurrent_safeguard_lease_dir" ]]; then
+        _dayoa_concurrent_safeguard_error "admission-lease directory is not a private current-user directory."
+        return $?
+    fi
+    if ! chmod 700 "$_dayoa_concurrent_safeguard_lease_dir"; then
+        _dayoa_concurrent_safeguard_error "could not secure the private admission-lease directory."
+        return $?
+    fi
+    _dayoa_concurrent_safeguard_lease_file="$_dayoa_concurrent_safeguard_lease_dir/admission.lock"
+    _dayoa_concurrent_safeguard_holder_file="$_dayoa_concurrent_safeguard_lease_dir/holder.tsv"
+    return 0
+}
+
+_dayoa_concurrent_safeguard_read_holder() {
+    local _pid _root _extra
+    if [[ ! -e "$_dayoa_concurrent_safeguard_holder_file" ]]; then
+        # A successful flock owner publishes holder metadata by atomic rename.
+        # A contender can observe the very short pre-rename window; it should
+        # wait conservatively, not mistake it for a malformed lease state.
+        return 2
+    fi
+    if [[ ! -f "$_dayoa_concurrent_safeguard_holder_file" || -L "$_dayoa_concurrent_safeguard_holder_file" ]]; then
+        _dayoa_concurrent_safeguard_error "lease is held but its PID/root holder record is unavailable."
+        return $?
+    fi
+    IFS=$'\t' read -r _pid _root _extra < "$_dayoa_concurrent_safeguard_holder_file" || {
+        _dayoa_concurrent_safeguard_error "lease holder record is unreadable."
+        return $?
+    }
+    if [[ ! "$_pid" =~ ^[0-9]+$ || -z "$_root" || -n "$_extra" ]]; then
+        _dayoa_concurrent_safeguard_error "lease holder record is malformed."
+        return $?
+    fi
+    if ! _root=$(readlink -f "$_root") || [[ -z "$_root" || "$_root" != /* ]]; then
+        _dayoa_concurrent_safeguard_error "lease holder root is malformed."
+        return $?
+    fi
+    _dayoa_concurrent_safeguard_holder_pid="$_pid"
+    _dayoa_concurrent_safeguard_holder_root="$_root"
+    return 0
+}
+
+_dayoa_concurrent_safeguard_release() {
+    local _holder_pid _holder_root _holder_extra
+    [[ "$_dayoa_concurrent_safeguard_lease_held" == "true" ]] || return 0
+    if [[ -f "$_dayoa_concurrent_safeguard_holder_file" && ! -L "$_dayoa_concurrent_safeguard_holder_file" ]]; then
+        IFS=$'\t' read -r _holder_pid _holder_root _holder_extra < "$_dayoa_concurrent_safeguard_holder_file" || true
+        if [[ "$_holder_pid" == "$$" && "$_holder_root" == "$_dayoa_concurrent_safeguard_root" && -z "$_holder_extra" ]]; then
+            rm -f "$_dayoa_concurrent_safeguard_holder_file" || true
+        fi
+    fi
+    flock -u 9 >/dev/null 2>&1 || true
+    exec 9>&-
+    _dayoa_concurrent_safeguard_lease_held=false
+    return 0
+}
+
+_dayoa_concurrent_safeguard_try_lease() {
+    local _flock_rc _holder_rc _holder_tmp
+    exec 9>"$_dayoa_concurrent_safeguard_lease_file" || {
+        _dayoa_concurrent_safeguard_error "could not open the admission lease."
+        return $?
+    }
+    if flock -n -E 75 9; then
+        _dayoa_concurrent_safeguard_lease_held=true
+        _holder_tmp="$_dayoa_concurrent_safeguard_holder_file.$$"
+        if ! (
+            umask 077
+            printf '%s\t%s\n' "$$" "$_dayoa_concurrent_safeguard_root" > "$_holder_tmp"
+        ); then
+            rm -f "$_holder_tmp" || true
+            _dayoa_concurrent_safeguard_release
+            _dayoa_concurrent_safeguard_error "could not write the admission-lease holder record."
+            return $?
+        fi
+        if ! mv -f "$_holder_tmp" "$_dayoa_concurrent_safeguard_holder_file"; then
+            rm -f "$_holder_tmp" || true
+            _dayoa_concurrent_safeguard_release
+            _dayoa_concurrent_safeguard_error "could not publish the admission-lease holder record."
+            return $?
+        fi
+        return 0
+    else
+        _flock_rc=$?
+    fi
+    exec 9>&-
+    if [[ "$_flock_rc" -ne 75 ]]; then
+        _dayoa_concurrent_safeguard_error "could not acquire the admission lease (flock rc=${_flock_rc})."
+        return $?
+    fi
+    _dayoa_concurrent_safeguard_read_holder
+    _holder_rc=$?
+    if [[ "$_holder_rc" -eq 2 ]]; then
+        _dayoa_concurrent_safeguard_holder_pid="metadata-pending"
+        _dayoa_concurrent_safeguard_holder_root="metadata-pending"
+        return 1
+    fi
+    [[ "$_holder_rc" -eq 0 ]] || return "$_holder_rc"
+    return 1
+}
+
+_dayoa_concurrent_safeguard_admit() {
+    local _lease_rc
+    _dayoa_concurrent_safeguard_prepare_lease || return $?
+    while :; do
+        _dayoa_concurrent_safeguard_try_lease
+        _lease_rc=$?
+        if [[ "$_lease_rc" -eq 0 ]]; then
+            # This unique file belongs only to this wrapper invocation. It is
+            # retained until controller exit, even after the lease is released.
+            if ! _dayoa_concurrent_safeguard_submission_file=$(mktemp "${_dayoa_concurrent_safeguard_lease_dir}/submission.XXXXXXXXXX"); then
+                _dayoa_concurrent_safeguard_release
+                _dayoa_concurrent_safeguard_error "could not create the submission receipt."
+                return $?
+            fi
+            if ! printf '%s\n' "$_dayoa_concurrent_safeguard_root" > "$_dayoa_concurrent_safeguard_submission_file"; then
+                _dayoa_concurrent_safeguard_release
+                _dayoa_concurrent_safeguard_error "could not initialize the submission receipt."
+                return $?
+            fi
+            export DAYOA_ADMISSION_SUBMISSION_FILE="$_dayoa_concurrent_safeguard_submission_file"
+            return 0
+        fi
+        [[ "$_lease_rc" -eq 1 ]] || return "$_lease_rc"
+        colr "...CONCURRENT-SAFEGUARD: admission lease is held by PID=${_dayoa_concurrent_safeguard_holder_pid} ROOT=${_dayoa_concurrent_safeguard_holder_root}" "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+        _dayoa_concurrent_safeguard_wait "another controller owns the admission lease" || return $?
+    done
+}
+
+_dayoa_concurrent_safeguard_first_submission() {
+    local _root _job_id
+    if [[ ! -f "$_dayoa_concurrent_safeguard_submission_file" || -L "$_dayoa_concurrent_safeguard_submission_file" || ! -O "$_dayoa_concurrent_safeguard_submission_file" ]]; then
+        return 66
+    fi
+    {
+        IFS= read -r _root || return 66
+        [[ "$_root" == "$_dayoa_concurrent_safeguard_root" ]] || return 66
+        IFS= read -r _job_id || return 1
+    } < "$_dayoa_concurrent_safeguard_submission_file"
+    [[ "$_job_id" =~ ^[0-9]+$ ]] || return 66
+    colr "...CONCURRENT-SAFEGUARD: Slurm accepted job ${_job_id}; releasing admission for the next controller." "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+    return 0
+}
+
+_dayoa_concurrent_safeguard_await_first_job() {
+    local _snakemake_pid="$1"
+    local _submission_rc
+    colr "...CONCURRENT-SAFEGUARD: waiting for the first accepted Slurm submission from controller PID=${_snakemake_pid} ROOT=${_dayoa_concurrent_safeguard_root}." "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+    while kill -0 "$_snakemake_pid" 2>/dev/null; do
+        _dayoa_concurrent_safeguard_first_submission
+        _submission_rc=$?
+        if [[ "$_submission_rc" -eq 0 ]]; then
+            _dayoa_concurrent_safeguard_release
+            return 0
+        fi
+        if [[ "$_submission_rc" -ne 1 ]]; then
+            colr "ERROR: dy-r concurrent-controller safeguard cannot read a valid Slurm submission receipt for controller PID=${_snakemake_pid}; retaining admission lease until controller exit." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+            return 66
+        fi
+        # Only a local receipt read, not a Slurm query. Avoid adding another
+        # 60-second delay before a waiter's own 60-second lease retry.
+        sleep 1 || return 66
+    done
+    _dayoa_concurrent_safeguard_release
+    return 0
+}
+
+_dayoa_concurrent_safeguard_signal() {
+    local _rc="$1"
+    local _signal="$2"
+    trap - HUP INT TERM
+    if [[ -n "$_dayoa_concurrent_safeguard_controller_pid" ]] && kill -0 "$_dayoa_concurrent_safeguard_controller_pid" 2>/dev/null; then
+        # Once the controller exists, the lease cannot be released merely
+        # because the wrapper received a signal: first terminate and reap the
+        # child so another controller cannot overlap its pre-Slurm interval.
+        kill -s "$_signal" "$_dayoa_concurrent_safeguard_controller_pid" 2>/dev/null || true
+        wait "$_dayoa_concurrent_safeguard_controller_pid" 2>/dev/null || true
+    fi
+    _dayoa_concurrent_safeguard_release
+    exit "$_rc"
+}
+
+_dayoa_concurrent_safeguard_scope=false
+if [[ "$_is_dry_run" != "true" && "$_is_unlock" != "true" && "$_has_native_preflight_action" != "true" ]] && \
+    [[ "$DAY_PROFILE" == "slurm" || "$DAY_PROFILE" == "slurm_rhel" ]]; then
+    _dayoa_concurrent_safeguard_scope=true
+fi
+if [[ "$_skip_concurrent_safeguard" == "true" ]]; then
+    colr "WARNING: dy-r bypassing the concurrent-controller safeguard by explicit --skip-concurrent-safeguard." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+elif [[ "$_dayoa_concurrent_safeguard_scope" == "true" ]]; then
+    if ! _dayoa_concurrent_safeguard_user=$(id -un) || [[ -z "$_dayoa_concurrent_safeguard_user" ]]; then
+        _dayoa_concurrent_safeguard_error "could not determine the current OS user."
+        exit $?
+    fi
+    _dayoa_concurrent_safeguard_root=$(pwd -P) || {
+        _dayoa_concurrent_safeguard_error "could not resolve this controller working directory."
+        exit $?
+    }
+    if [[ -z "$_dayoa_concurrent_safeguard_root" || "$_dayoa_concurrent_safeguard_root" != /* ]]; then
+        _dayoa_concurrent_safeguard_error "this controller has a malformed canonical working directory."
+        exit $?
+    fi
+    trap '_dayoa_concurrent_safeguard_signal 129 HUP' HUP
+    trap '_dayoa_concurrent_safeguard_signal 130 INT' INT
+    trap '_dayoa_concurrent_safeguard_signal 143 TERM' TERM
+    _dayoa_concurrent_safeguard_admit || exit $?
+    _dayoa_concurrent_safeguard_active=true
+    # This temporary cleanup trap covers any later admission-adjacent failure
+    # (notably a DYEC guard refusal) before the normal live-controller cleanup
+    # trap is installed below.  The live cleanup also calls release.
+    trap '_dayoa_concurrent_safeguard_release' EXIT
+fi
+
+# The exit cleanup must parse the same run-context configuration as the
+# controller.  In particular, a no-auto-stage run-context workflow must not
+# fall back to profile fixture manifests merely to execute ``--unlock``.
+# Keep explicit config files and rule restrictions so parse-time safety gates
+# see the same context during cleanup. Do not forward execution options.
+_dayoa_unlock_config_args=()
+_dayoa_extract_unlock_config_args() {
+    local _unlock_arg
+    local _collect_config=false
+    _dayoa_unlock_config_args=()
+    for _unlock_arg in "${_dy_forward_args[@]}"; do
+        if [[ "$_unlock_arg" == "--config" || "$_unlock_arg" == "--configfile" || \
+              "$_unlock_arg" == "--allowed-rules" ]]; then
+            _dayoa_unlock_config_args+=("$_unlock_arg")
+            _collect_config=true
+            continue
+        fi
+        if [[ "$_collect_config" == "true" ]]; then
+            if [[ "$_unlock_arg" == -* ]]; then
+                _collect_config=false
+            else
+                _dayoa_unlock_config_args+=("$_unlock_arg")
+                continue
+            fi
+        fi
+        if [[ "$_unlock_arg" == --config=* || "$_unlock_arg" == --configfile=* || \
+              "$_unlock_arg" == --allowed-rules=* ]]; then
+            _dayoa_unlock_config_args+=("$_unlock_arg")
+        fi
+    done
+}
+_dayoa_extract_unlock_config_args
+
+_dayoa_analysis_root="$DAY_ROOT"
+if [[ "$(basename "$DAY_ROOT")" == "daylily-omics-analysis" ]]; then
+    _dayoa_analysis_root="$(dirname "$DAY_ROOT")"
+fi
+_dayoa_write_operation=false
+_dayoa_parent_owns_analysis_lock=false
+if [[ -n "${DAYOA_ANALYSIS_LOCK_LIFECYCLE+x}" ]]; then
+    if [[ "$DAYOA_ANALYSIS_LOCK_LIFECYCLE" != "parent-controller-v1" \
+        || "$_dayoa_analysis_root" != *"/analysis_results/"* ]]; then
+        echo "ERROR: unsupported parent analysis-lock lifecycle." >&2
+        exit 66
+    fi
+    _dayoa_parent_owns_analysis_lock=true
+fi
+
+_dayoa_guard_if_analysis_results() {
+    local _operation="$1"
+    local _intent="$2"
+    if [[ "$_dayoa_analysis_root" != *"/analysis_results/"* ]]; then
+        return 0
+    fi
+    if ! command -v dyec >/dev/null 2>&1; then
+        colr "ERROR: dy-r in analysis_results requires dyec analysis guard for agent lock enforcement." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        exit 66
+    fi
+    if [[ "$_operation" == "read" ]]; then
+        dyec analysis visit \
+            --analysis-root "$_dayoa_analysis_root" \
+            --mode read \
+            --intent "$_intent" \
+            --note "dy-r read/dry-run visit"
+    else
+        dyec analysis guard \
+            --analysis-root "$_dayoa_analysis_root" \
+            --operation "$_operation" \
+            --intent "$_intent"
+    fi
+}
+
+_dayoa_require_guard_if_analysis_results() {
+    local _operation="$1"
+    local _intent="$2"
+    local _guard_rc=0
+    _dayoa_guard_if_analysis_results "$_operation" "$_intent" || _guard_rc=$?
+    if [[ "$_guard_rc" -ne 0 ]]; then
+        colr "ERROR: dy-r refused to continue after the analysis-root ${_operation} guard failed (rc=${_guard_rc})." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        exit "$_guard_rc"
+    fi
+}
+
+if [[ "$_dayoa_parent_owns_analysis_lock" == "true" ]]; then
+    _dayoa_require_guard_if_analysis_results "write" "dy-r parent-controller lock ownership"
+fi
+
+if [[ "$_has_component_prune" == "true" && "$_is_dry_run" == "true" ]]; then
+    _dayoa_require_guard_if_analysis_results "read" "dy-r component-prune plan: ${snakecmd[*]}"
+elif [[ "$_has_component_prune" == "true" ]]; then
+    _dayoa_write_operation=true
+    _dayoa_require_guard_if_analysis_results "delete" "dy-r component quarantine: ${snakecmd[*]}"
+elif [[ "$_is_unlock" == "true" ]]; then
+    _dayoa_require_guard_if_analysis_results "unlock" "dy-r --unlock: ${snakecmd[*]}"
+elif [[ "$_is_dry_run" == "true" && "$_produces_preflight_artifacts" != "true" ]]; then
+    _dayoa_require_guard_if_analysis_results "read" "dy-r dry-run/status: ${snakecmd[*]}"
+else
+    _dayoa_write_operation=true
+    _dayoa_require_guard_if_analysis_results "write" "dy-r workflow/artifact write: ${snakecmd[*]}"
+fi
+
+# A managed controller has already materialized the JSON before sealing its
+# dry proof. A manual controller performs that same native operation once; an
+# identical already-materialized document returns success without rewriting it.
+if [[ "$_dayoa_parent_owns_analysis_lock" != "true" && "$_is_unlock" != "true" \
+      && "$_has_native_preflight_action" != "true" ]]; then
+    _dayoa_require_guard_if_analysis_results "write" "dy-r canonical input settings materialization"
+    if ! "$_dayoa_engine_python" -m daylily_omics_analysis.cli inputs freeze \
+        --inputs-json "$_inputs_json" --profile "$DAY_PROFILE" --biome "$DAY_BIOME" \
+        --genome-build "$DAY_GENOME_BUILD" --source-version "$DAYOA_WORKFLOW_GITTAG" \
+        --source-commit "$DAYOA_WORKFLOW_GITCOMMIT" --in-place; then
+        echo "ERROR: canonical analysis settings materialization failed; workflow not started." >&2
+        exit 65
+    fi
+fi
+
+# A manual controller releases its lock on exit. An explicitly declared parent
+# controller keeps ownership through its own post-workflow finalization.
+_dayoa_live_exit_cleanup() {
+    local _rc=$?
+    local _status_recorded=true
+    trap - EXIT
+
+    # This trap replaces the general status trap for live write operations.
+    # Preserve the original workflow return code while still recording the
+    # DayOA wrapper result before any post-run cleanup can change shell state.
+    if ! _dayoa_status_finish_day_run "$_rc"; then
+        _status_recorded=false
+        echo "ERROR: unable to persist final day_run exit status to $_dayoa_status_file" >&2
+    fi
+
+    _dayoa_concurrent_safeguard_release
+
+    # Clear the Snakemake lock before releasing the analysis-root lock so a new
+    # controller cannot start while cleanup from the old controller is racing.
+    _dayoa_unlock_cmd=(
+        snakemake
+        --unlock
+        "--profile=$DAY_PROFILE_DIR"
+        "${_dayoa_unlock_config_args[@]}"
+    )
+    if ! timeout "${DAYOA_UNLOCK_TIMEOUT_SECONDS:-120}" \
+        "${_dayoa_unlock_cmd[@]}" \
+        >> ./unlock_fails.log 2>&1; then
+        colr "WARNING: dy-r could not clear the Snakemake working-directory lock within ${DAYOA_UNLOCK_TIMEOUT_SECONDS:-120}s after rc=${_rc}; see ./unlock_fails.log." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    fi
+
+    if [[ "$_dayoa_analysis_root" == *"/analysis_results/"* \
+        && "$_dayoa_parent_owns_analysis_lock" != "true" ]]; then
+        # The manual controller still owns the capsule here. A managed
+        # controller dispatches its own follow-on after its terminal receipt.
+        if [[ "$_release_results_cache_on_success" == true && "$_rc" -eq 0 \
+            && "$_dayoa_direct_live_engine_succeeded" == true && "$_status_recorded" == true ]]; then
+            if ! dyec --json workflow release-cache \
+                --analysis-root "$_dayoa_status_analysis_root" --attempt-id "$_dayoa_status_attempt_id"; then
+                echo "ERROR: cache release failed for $_dayoa_status_analysis_root attempt $_dayoa_status_attempt_id; workflow rc remains $_rc." >&2
+            fi
+        fi
+        if ! dyec analysis lock release \
+            --analysis-root "$_dayoa_analysis_root" \
+            --human-requestor "${DAYOA_HUMAN_REQUESTOR:-$USER}" \
+            --note "dy-r write operation exited rc=${_rc}"; then
+            colr "WARNING: dy-r failed to release the analysis-root write lock for $_dayoa_analysis_root after rc=${_rc}." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        fi
+    fi
+
+    exit "$_rc"
+}
+
+# Always finalize status and the Snakemake lock; release the analysis lock only
+# when its lifecycle belongs to this controller.
+if [[ "$_dayoa_write_operation" == "true" && "$_is_unlock" != "true" ]]; then
+    trap _dayoa_live_exit_cleanup EXIT
+fi
+
+if [[ "$_has_component_prune" == "true" ]]; then
+    _dayoa_prune_args=(--analysis-root "$_dayoa_analysis_root")
+    if [[ "$_prune_failed_components" == "true" ]]; then
+        _dayoa_prune_args+=(--include-status FAIL)
+    fi
+    if [[ "$_prune_no_call_components" == "true" ]]; then
+        _dayoa_prune_args+=(--include-status NO_CALL)
+    fi
+    if [[ -n "${DAYOA_EXPECTED_FAILED_COMPONENTS:-}" ]]; then
+        _dy_require_positive_int "$DAYOA_EXPECTED_FAILED_COMPONENTS" "DAYOA_EXPECTED_FAILED_COMPONENTS"
+        _dayoa_prune_args+=(--expected-failure-count "$DAYOA_EXPECTED_FAILED_COMPONENTS")
+    fi
+    if [[ -n "${DAYOA_EXPECTED_NO_CALL_COMPONENTS:-}" ]]; then
+        _dy_require_positive_int "$DAYOA_EXPECTED_NO_CALL_COMPONENTS" "DAYOA_EXPECTED_NO_CALL_COMPONENTS"
+        _dayoa_prune_args+=(--expected-no-call-count "$DAYOA_EXPECTED_NO_CALL_COMPONENTS")
+    fi
+    _dayoa_prune_summary=""
+    if [[ "$_prune_zero_len_components" == "true" ]]; then
+        _dayoa_prune_summary="$(mktemp "${TMPDIR:-/tmp}/dayoa-prune-summary.XXXXXX.tsv")" || exit 2
+        _dayoa_summary_cmd=()
+        for _arg in "${snakecmd[@]}"; do
+            case "$_arg" in
+                -n|--dry-run|--dryrun) continue ;;
+            esac
+            _dayoa_summary_cmd+=("$_arg")
+        done
+        _dayoa_summary_cmd+=(--summary)
+        "${_dayoa_summary_cmd[@]}" > "$_dayoa_prune_summary"
+        _dayoa_summary_rc=$?
+        if [[ "$_dayoa_summary_rc" -ne 0 ]]; then
+            rm -f "$_dayoa_prune_summary"
+            colr "ERROR: unable to build the exact target-DAG summary for zero-length pruning." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+            exit "$_dayoa_summary_rc"
+        fi
+        _dayoa_prune_args+=(
+            --zero-rules-csv "$_prune_zero_rules_csv"
+            --snakemake-summary "$_dayoa_prune_summary"
+        )
+    fi
+    if [[ "$_is_dry_run" == "true" ]]; then
+        _dayoa_prune_args+=(--plan-only)
+    else
+        _dayoa_prune_args+=(
+            --expected-plan-sha256 "${DAYOA_EXPECTED_PRUNE_PLAN_SHA256:-}"
+        )
+    fi
+    python bin/data_packaging/prune_failed_components.py "${_dayoa_prune_args[@]}"
+    _dayoa_prune_rc=$?
+    if [[ -n "$_dayoa_prune_summary" ]]; then
+        rm -f "$_dayoa_prune_summary"
+    fi
+    if [[ "$_dayoa_prune_rc" -ne 0 ]]; then
+        exit "$_dayoa_prune_rc"
+    fi
+    if [[ "$_is_dry_run" == "true" ]]; then
+        colr "...PRUNE-PLAN: valid; -n prevented quarantine, workflow execution, and Slurm submission." "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+        exit 0
+    fi
+fi
+
+# Publish the current attempt's command metadata before DAG/report preparation.
+# This is execution provenance, not part of the frozen scientific input JSON.
+_dayoa_execution_args=(
+    --status-path "$_dayoa_status_file"
+    --attempt-id "$_dayoa_status_attempt_id"
+    --workflow-argv-json "$(_dayoa_status_json_array "${snakecmd[@]}")"
+    --output "$PWD/logs/dayoa_execution_context.json"
+)
+if [[ -n "$_dayoa_dyec_catalog_key" ]]; then
+    _dayoa_execution_args+=(--dyec-catalog-key "$_dayoa_dyec_catalog_key")
+fi
+python3 "$_dayoa_bin_dir/util/write_execution_context.py" "${_dayoa_execution_args[@]}" || exit $?
+
+# Log the command
+cmd_log="$PWD/day_cmd.log"
+cmddt=$(date --iso-8601="seconds")
+echo "SMK> D:$cmddt / U:$USER / PWD:$PWD / CMD: (${snakecmd[*]})" >> "$cmd_log"
+
+_day_write_pipeline_snapshot() {
+    local _state="$1"
+    local _details_flag="${2:-}"
+    python -m daylily_omics_analysis.pipeline_reports \
+        --analysis-root "$PWD" \
+        --workflow-root "$PWD/workflow" \
+        --output-dir "$PWD" \
+        --genome-build "$DAY_GENOME_BUILD" \
+        --state "$_state" \
+        --command "${snakecmd[*]}" \
+        $_details_flag
+}
+
+_day_capture_preflight_output() {
+    local _kind="$1"
+    local _action="$2"
+    local _output="$3"
+    local _partial="${_output}.partial.$$"
+    if ! "${_dayoa_preflight_base[@]}" --dry-run "$_action" > "$_partial"; then
+        if [[ -s "$_partial" ]]; then
+            cat "$_partial" 1>&2
+        fi
+        rm -f "$_partial"
+        colr "ERROR: dy-r $_kind preflight failed; formal Snakemake execution was not started." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        return 2
+    fi
+    if [[ ! -s "$_partial" ]]; then
+        rm -f "$_partial"
+        colr "ERROR: dy-r $_kind preflight produced no output." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        return 2
+    fi
+    mv "$_partial" "$_output"
+}
+
+_day_render_graph() {
+    local _kind="$1"
+    local _raw="$2"
+    local _mmd="$3"
+    local _png="$4"
+    python -m daylily_omics_analysis.analysis_artifacts render-graph \
+        --kind "$_kind" \
+        --dot "$_raw" \
+        --mermaid "$_mmd" \
+        --png "$_png"
+}
+
+_day_run_requested_preflights() {
+    local _arg
+    local _filegraph_raw=""
+    local _rulegraph_raw=""
+    local _dag_raw=""
+    local _dag_mermaid=""
+    local _dag_png=""
+    _dayoa_preflight_base=()
+    for _arg in "${snakecmd[@]}"; do
+        case "$_arg" in
+            -n|--dry-run|--dryrun) continue ;;
+        esac
+        _dayoa_preflight_base+=("$_arg")
+    done
+
+    if [[ "$_produce_filegraph" == "true" || "$_produce_rulegraph" == "true" || "$_produce_dag" == "true" ]]; then
+        mkdir -p dags
+    fi
+    if [[ "$_produce_filegraph" == "true" ]]; then
+        _filegraph_raw="dags/filegraph_${timestamp}.txt"
+        _day_capture_preflight_output "filegraph" "--filegraph" "$_filegraph_raw" || return $?
+    fi
+    if [[ "$_produce_rulegraph" == "true" ]]; then
+        _rulegraph_raw="dags/rulegraph_${timestamp}.txt"
+        _day_capture_preflight_output "rulegraph" "--rulegraph" "$_rulegraph_raw" || return $?
+    fi
+    if [[ "$_produce_dag" == "true" ]]; then
+        _dag_raw="dags/dag.txt"
+        _dag_mermaid="dags/dag.mmd"
+        _dag_png="dags/dag.png"
+        # Scoped manifest rules declare the externally rendered PNG as a normal
+        # input. Its stable placeholder lets Snakemake construct this DAG; the
+        # renderer atomically replaces it before formal execution. Browser
+        # rendering failures leave an empty placeholder and a warning; they
+        # must not prevent scientific workflow execution.
+        : > "$_dag_png"
+        _day_capture_preflight_output "DAG" "--dag" "$_dag_raw" || return $?
+    fi
+
+    if [[ -n "$_filegraph_raw" ]]; then
+        _day_render_graph \
+            filegraph \
+            "$_filegraph_raw" \
+            "dags/filegraph_${timestamp}.mmd" \
+            "dags/filegraph_${timestamp}.png" || return $?
+    fi
+    if [[ -n "$_rulegraph_raw" ]]; then
+        _day_render_graph \
+            rulegraph \
+            "$_rulegraph_raw" \
+            "dags/rulegraph_${timestamp}.mmd" \
+            "dags/rulegraph_${timestamp}.png" || return $?
+    fi
+    if [[ -n "$_dag_raw" ]]; then
+        _day_render_graph \
+            dag \
+            "$_dag_raw" \
+            "$_dag_mermaid" \
+            "$_dag_png" || return $?
+    fi
+}
+
+if [[ "$_produces_preflight_artifacts" == "true" ]]; then
+    _day_run_requested_preflights || exit $?
+fi
+
+_dayoa_randomized_snakemake_launch_delay() {
+    local _delay_seconds=$((RANDOM % 6))
+    colr "...DY-R: randomized ${_delay_seconds}-second launch delay before Snakemake." "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2
+    if ! sleep "$_delay_seconds"; then
+        colr "ERROR: dy-r randomized launch delay was interrupted; Snakemake was not started." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        return 66
+    fi
+    return 0
+}
+
+# Run snakemake command
+colr "Executing: ${snakecmd[*]}"  "$DY_IT0" "$DY_IB0" "$DY_IS1"  1>&2
+if [[ "$_is_dry_run" == "true" ]]; then
+    _dayoa_randomized_snakemake_launch_delay || exit $?
+    _dayoa_status_start_snakemake || exit 65
+    "${snakecmd[@]}"
+    ret_code=$?
+    if ! _dayoa_status_finish_snakemake "$ret_code"; then
+        echo "ERROR: unable to persist Snakemake exit status to $_dayoa_status_file" >&2
+    fi
+else
+    _day_write_pipeline_snapshot planned --write-details
+    report_ret_code=$?
+    if [[ "$report_ret_code" -ne 0 ]]; then
+        exit "$report_ret_code"
+    fi
+    _day_write_pipeline_snapshot checkpoint
+    report_ret_code=$?
+    if [[ "$report_ret_code" -ne 0 ]]; then
+        exit "$report_ret_code"
+    fi
+    checkpoint_failure_file=".dayoa_pipeline_report_monitor.failed"
+    rm -f "$checkpoint_failure_file"
+    _dayoa_randomized_snakemake_launch_delay || exit $?
+    _dayoa_status_start_snakemake || exit 65
+    if [[ "$_dayoa_concurrent_safeguard_active" == "true" ]]; then
+        # The controller must not inherit the lease FD: otherwise its open file
+        # description would keep the flock alive after the parent observes the
+        # first accepted submission and releases admission.
+        (
+            exec 9>&-
+            exec "${snakecmd[@]}"
+        ) &
+        snakemake_pid=$!
+        _dayoa_concurrent_safeguard_controller_pid="$snakemake_pid"
+        if ! _dayoa_concurrent_safeguard_await_first_job "$snakemake_pid"; then
+            colr "WARNING: dy-r could not complete concurrent-safeguard observation for controller PID=${snakemake_pid}; continuing to wait for the controller result." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        fi
+    else
+        "${snakecmd[@]}" &
+        snakemake_pid=$!
+    fi
+    (
+        while kill -0 "$snakemake_pid" 2>/dev/null; do
+            sleep "${DAYOA_PIPELINE_REPORT_INTERVAL_SECONDS:-900}"
+            if kill -0 "$snakemake_pid" 2>/dev/null; then
+                _day_write_pipeline_snapshot checkpoint || {
+                    echo "checkpoint workflow diagram generation failed" > "$checkpoint_failure_file"
+                    exit 2
+                }
+            fi
+        done
+    ) &
+    checkpoint_pid=$!
+    wait "$snakemake_pid"
+    workflow_ret_code=$?
+    if ! _dayoa_status_finish_snakemake "$workflow_ret_code"; then
+        echo "ERROR: unable to persist Snakemake exit status to $_dayoa_status_file" >&2
+    elif [[ "$workflow_ret_code" -eq 0 && "$_is_unlock" == false \
+        && "$_has_native_preflight_action" == false && "$_dayoa_status_direct" == true ]]; then
+        _dayoa_direct_live_engine_succeeded=true
+    fi
+    _dayoa_concurrent_safeguard_release
+    kill "$checkpoint_pid" 2>/dev/null || true
+    wait "$checkpoint_pid" 2>/dev/null || true
+    if [[ -s "$checkpoint_failure_file" ]]; then
+        cat "$checkpoint_failure_file" 1>&2
+        ret_code=2
+    else
+        ret_code="$workflow_ret_code"
+    fi
+    if [[ "$ret_code" -eq 0 ]]; then
+        echo "$(date '+%Y-%m-%d %H:%M:%S')" >> daylily.successful_run
+        # Benchmark outputs belong to their workflow producer and terminal receipt.
+        # Rewriting them after success invalidates the published receipt.
+    fi
+    if [[ "$ret_code" -ne 0 ]]; then
+        echo "$(date '+%Y-%m-%d %H:%M:%S')" >> daylily.failed_run
+    fi
+    if [[ "$ret_code" -eq 0 ]]; then
+        _day_write_pipeline_snapshot final_success
+        report_ret_code=$?
+        if [[ "$report_ret_code" -ne 0 ]]; then
+            colr "WARNING: dy-r final pipeline snapshot failed after successful workflow (rc=${report_ret_code}); preserving workflow rc=0." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        fi
+    else
+        _day_write_pipeline_snapshot final_failed
+        report_ret_code=$?
+        if [[ "$report_ret_code" -ne 0 ]]; then
+            colr "WARNING: dy-r final failure snapshot also failed (rc=${report_ret_code}); preserving workflow rc=${ret_code}." "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        fi
+    fi
+fi
+
+colr "RETURN CODE: $ret_code" "$DY_IB0" "$DY_IT0" "$DY_IS0" 1>&2
+exit $ret_code

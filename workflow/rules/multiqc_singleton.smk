@@ -53,7 +53,7 @@ rule multiqc_singleton:  # TARGET: the big report
     log:
         f"{MDIR}reports/logs/all__mqc_fin_a2.log",
     conda:
-        "../envs/multiqc_v0.1.yaml"
+        "../envs/multiqc_v0.2.yaml"
     shell:
         """
         dbill='$';
@@ -100,7 +100,7 @@ report_header_info:
         --ignore "*/norm_cov_eveness/*" \
         --filename {output[0]} \
         -i '{params.rtitle} Multiqc Report' \
-        -b 'https://github.com/Daylily-Informatics/daylily-omics-analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash}) ' \
+        -b 'Daylily Omics Analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash}) ' \
         $(dirname {input} )/../ >> {log} 2>&1;
         ls -lt {output[0]} {output[1]}  >> {log} 2>&1;
         """

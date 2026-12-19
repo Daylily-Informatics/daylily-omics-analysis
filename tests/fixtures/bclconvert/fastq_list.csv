@@ -1,0 +1,4 @@
+RGID,RGSM,RGLB,Lane,Read1File,Read2File
+RG001,Demo_Library_1,Demo_Library_1,1,/tmp/Demo_Library_1_L001_R1_001.fastq.gz,/tmp/Demo_Library_1_L001_R2_001.fastq.gz
+RG002,Demo_Library_2,Demo_Library_2,2,/tmp/Demo_Library_2_L002_R1_001.fastq.gz,/tmp/Demo_Library_2_L002_R2_001.fastq.gz
+RGUND,Undetermined,Undetermined,1,/tmp/Undetermined_S0_L001_R1_001.fastq.gz,/tmp/Undetermined_S0_L001_R2_001.fastq.gz

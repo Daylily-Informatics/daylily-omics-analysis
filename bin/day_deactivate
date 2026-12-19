@@ -66,11 +66,11 @@ fi
 unalias day-deactivate 2>/dev/null
 unalias day-build 2>/dev/null
 unalias day-activate 2>/dev/null
-unalias day-run 2>/dev/null
 unalias dy-a 2>/dev/null
 unalias dy-b 2>/dev/null
 unalias dy-d 2>/dev/null
 unalias dy-r 2>/dev/null
+unalias dy-h 2>/dev/null
 
 # Restore original PS1 if it was saved
 if [[ -n "$ORIG_PS1" ]]; then

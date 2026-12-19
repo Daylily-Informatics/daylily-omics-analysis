@@ -12,7 +12,7 @@ import yaml
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-FIXTURE_DIR = REPO_ROOT / ".test_data" / "data" / "bclconvert"
+FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "bclconvert"
 
 
 def _read(path: str) -> str:
@@ -212,7 +212,7 @@ def test_bclconvert_custom_data_is_registered_for_multiqc() -> None:
     ):
         profile = _yaml(path)
         assert profile["multiqc"]["bclconvert"]["config_yaml"] == "config/external_tools/multiqc_config.yaml"
-        assert profile["multiqc"]["bclconvert"]["env_yaml"] == "../envs/multiqc_v0.1.yaml"
+        assert profile["multiqc"]["bclconvert"]["env_yaml"] == "../envs/multiqc_v0.2.yaml"
         assert profile["bclconvert"]["fastq_gzip_compression_level"] == 1
         assert profile["bclconvert"]["barcode_mismatches_index1"] == 0
         assert profile["bclconvert"]["barcode_mismatches_index2"] == 0
@@ -308,7 +308,7 @@ def _tile_shard_merge_fixture(tmp_path: Path) -> tuple[Path, str, tuple[str, ...
         )
 
     sample_sheet = tmp_path / "SampleSheet.csv"
-    sample_sheet.write_text("[Header],\nRunName,run\n", encoding="utf-8")
+    sample_sheet.write_text("[Header],\nRunName,EXAMPLE_RUN
     lane_output = tmp_path / "lane_fastqs" / lane
     report_dir = lane_output / "Reports"
     return tile_root, lane, shards, sample_sheet, lane_output, report_dir
@@ -410,7 +410,7 @@ def test_lane_optional_bclconvert_samplesheet_generates_units_for_each_fastq_lan
             [
                 "[Header],",
                 "FileFormatVersion,2",
-                "RunName,20260514_ILMN_Altair_Run_3",
+                "RunName,EXAMPLE_RUN
                 "InstrumentPlatform,NovaSeqXSeries",
                 "",
                 "[Reads]",
@@ -495,7 +495,7 @@ def test_lane_optional_bclconvert_samplesheet_generates_units_for_each_fastq_lan
             "--sample-sheet-rows",
             str(rows_tsv),
             "--run-id",
-            "20260514_LH01106_0009_B23TVLGLT4",
+            "EXAMPLE_SEQUENCING_RUN",
             "--units-out",
             str(units),
         ],
@@ -525,7 +525,7 @@ def test_bclconvert_lane_samplesheet_injects_zero_barcode_mismatches(tmp_path: P
             [
                 "[Header],",
                 "FileFormatVersion,2",
-                "RunName,run",
+                "RunName,EXAMPLE_RUN
                 "",
                 "[Reads]",
                 "Read1Cycles,151",
@@ -574,7 +574,7 @@ def test_bclconvert_lane_samplesheet_strips_fastqc_metrics_setting(tmp_path: Pat
             [
                 "[Header],",
                 "FileFormatVersion,2",
-                "RunName,run",
+                "RunName,EXAMPLE_RUN
                 "",
                 "[Reads]",
                 "Read1Cycles,151",
@@ -721,12 +721,12 @@ def test_bclconvert_metrics_to_multiqc_outputs_sample_first(tmp_path: Path) -> N
     )
 
     demux_rows = _read_tsv(mqc_dir / "bclconvert_demux_mqc.tsv")
-    assert demux_rows[0]["Sample"] == "run_a.L1.Omega_XTR_1-2-200_180.R1"
-    assert demux_rows[0]["sample_id"] == "Omega_XTR_1-2-200_180"
+    assert demux_rows[0]["Sample"] == "run_a.L1.Demo_Library_1.R1"
+    assert demux_rows[0]["sample_id"] == "Demo_Library_1"
     assert demux_rows[0]["reads"] == "1000"
 
     fastq_rows = _read_tsv(mqc_dir / "bclconvert_fastq_manifest_mqc.tsv")
-    assert fastq_rows[0]["Sample"] == "run_a.L1.Omega_XTR_1-2-200_180.RG001"
+    assert fastq_rows[0]["Sample"] == "run_a.L1.Demo_Library_1.RG001"
     assert fastq_rows[0]["read1_file"].endswith("_R1_001.fastq.gz")
 
     unknown_rows = _read_tsv(mqc_dir / "bclconvert_unknown_barcodes_mqc.tsv")
@@ -818,7 +818,7 @@ def test_prepare_bclconvert_demux_fastqc_inputs_makes_collision_safe_names(tmp_p
             "--fastq-list",
             str(fastq_list),
             "--run-id",
-            "20260514_LH01106_0009_B23TVLGLT4",
+            "EXAMPLE_SEQUENCING_RUN",
             "--input-dir",
             str(input_dir),
             "--manifest-out",
@@ -831,10 +831,10 @@ def test_prepare_bclconvert_demux_fastqc_inputs_makes_collision_safe_names(tmp_p
 
     rows = _read_tsv(manifest)
     assert [row["Sample"] for row in rows] == [
-        "20260514_LH01106_0009_B23TVLGLT4.L1.HG003.RG001.R1",
-        "20260514_LH01106_0009_B23TVLGLT4.L1.HG003.RG001.R2",
-        "20260514_LH01106_0009_B23TVLGLT4.L2.HG003.RG001.R1",
-        "20260514_LH01106_0009_B23TVLGLT4.L2.HG003.RG001.R2",
+        "EXAMPLE_SEQUENCING_RUN.L1.HG003.RG001.R1",
+        "EXAMPLE_SEQUENCING_RUN.L1.HG003.RG001.R2",
+        "EXAMPLE_SEQUENCING_RUN.L2.HG003.RG001.R1",
+        "EXAMPLE_SEQUENCING_RUN.L2.HG003.RG001.R2",
     ]
     assert len({row["fastqc_input"] for row in rows}) == len(rows)
     assert len({row["Sample"] for row in rows}) == len(rows)

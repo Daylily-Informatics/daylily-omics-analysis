@@ -1,12 +1,31 @@
 #!/usr/bin/env bash
 # This script is intended to be sourced, not executed directly.
 
-dayp="$1"  # Profile code [loal|slurm]
-gbuild="$2" # genome build code [hg38|b37]
-remote_call="$3" # remote call flag
+_dayoa_activation_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+
+day_activate_args=()
+no_auto_stage_test_data=false
+for day_activate_arg in "$@"; do
+    case "$day_activate_arg" in
+        --no-auto-stage-test-data)
+            no_auto_stage_test_data=true
+            ;;
+        *)
+            day_activate_args+=("$day_activate_arg")
+            ;;
+    esac
+done
+
+if [[ "${#day_activate_args[@]}" -gt 3 ]]; then
+    echo "ERROR: Too many day-activate arguments."
+    return 64
+fi
+
+dayp="${day_activate_args[0]:-}"  # Profile code [local|slurm]
+gbuild="${day_activate_args[1]:-}" # genome build code [hg38|b37]
+remote_call="${day_activate_args[2]:-}" # remote call flag
 
 echo "Requesting profile: $dayp"
-DP="${DAY_PROJECT:-global}"
 
 if [[ -z "$dayp" ]]; then
     echo "ERROR: No profile specified, please specify [slurm|local] ([hg38|b37])"
@@ -18,20 +37,48 @@ if [[ "${DAY_BIOME:-}" == "MAC" && "$dayp" != "local" ]]; then
     return 3
 fi
 
+if [[ "$dayp" == "slurm" || "$dayp" == "slurm_rhel" ]]; then
+    if [[ -z "${DYEC_CLUSTER_BUDGET_NAME:-}" ]]; then
+        echo "ERROR: DYEC_CLUSTER_BUDGET_NAME is required for remote Slurm activation."
+        return 3
+    fi
+fi
+
 # Attempt to deactivate any existing environment
 if [[ "${DAY_BIOME:-}" == "MAC" ]]; then
     echo "macOS local mode: using DAYOA while reinitializing DayOA."
 else
     source bin/day_deactivate activate &> /dev/null
-    echo "Attempting to deactivate existing environments & re-init with --project $DP ."
+    echo "Attempting to deactivate existing environments and re-init with canonical cost context."
 fi
-source ./dyoainit --project "$DP" --skip-project-check &> /dev/null
+dayoa_init_args=(--skip-cluster-budget-check)
+if [[ -n "${DYEC_CLUSTER_BUDGET_NAME:-}" ]]; then
+    dayoa_init_args+=(--cluster-budget-name "$DYEC_CLUSTER_BUDGET_NAME")
+fi
+if [[ -n "${DYEC_COST_CENTER_NAME:-}" ]]; then
+    dayoa_init_args+=(--cost-center "$DYEC_COST_CENTER_NAME")
+fi
+source ./dyoainit "${dayoa_init_args[@]}"
 dyoainit_ret_code=$?
 if [[ "$dyoainit_ret_code" != "0" ]]; then
-    echo "ERROR: source ./dyoainit --project $DP --skip-project-check failed with return code $dyoainit_ret_code."
+    echo "ERROR: source ./dyoainit with canonical cost context failed with return code $dyoainit_ret_code."
     return 4
 fi
 export DAY_PROFILE=$dayp
+
+if [[ "$dayp" == "slurm" || "$dayp" == "slurm_rhel" ]]; then
+    if ! python3 -m daylily_omics_analysis.cost_context --execution slurm >/dev/null; then
+        echo "ERROR: canonical DYEC cost context validation failed before Slurm activation."
+        return 3
+    fi
+fi
+
+if [[ "$no_auto_stage_test_data" == "true" ]]; then
+    export DAYOA_NO_AUTO_STAGE_TEST_DATA=true
+    echo "Configured DayOA to reject automatic profile test-data staging."
+else
+    unset DAYOA_NO_AUTO_STAGE_TEST_DATA
+fi
 
 
 # Check if DAY_ROOT is set
@@ -41,8 +88,8 @@ if [[ -z "$DAY_ROOT" ]]; then
 fi
 
 # Handle help argument
-if [[ "$1" =~ ^(-h|--help|help)$ ]]; then
-    echo "Usage: day-activate [profile]"
+if [[ "$dayp" =~ ^(-h|--help|help)$ ]]; then
+    echo "Usage: day-activate [--no-auto-stage-test-data] [profile] [genome-build] [remote]"
     echo "This script activates a Daylily analysis profile."
     echo "Valid profiles are located in 'config/day_profiles/'."
     echo "Example: day-activate local"
@@ -93,29 +140,22 @@ if [[ "${DAY_BIOME:-}" == "MAC" ]]; then
     fi
     export SENTIEON_TMPDIR="$DAYOA_MAC_STATE_DIR/sentieon_tmp"
     mkdir -p "$SENTIEON_TMPDIR" || return 3
-    export TMPDIR="$SENTIEON_TMPDIR"
-    export SENTIEON_LICENSE_YAM=""
+    export TMPDIR="${DAYOA_RUNTIME_TMPDIR:-$SENTIEON_TMPDIR}"
+    mkdir -p "$TMPDIR" || return 3
+    export TMP="$TMPDIR"
+    export TEMP="$TMPDIR"
     export SENTIEON_INSTALL_DIR=""
-    export SENTIEON_LICENSE=""
+    CONFIG_FILE="${DAYLILY_CLI_GLOBAL_CONFIG:-$DAY_ROOT/config/daylily_cli_global.yaml}"
 else
-    CONFIG_FILE=~/.config/daylily/daylily_cli_global.yaml
+    CONFIG_FILE="${DAYLILY_CLI_GLOBAL_CONFIG:-$HOME/.config/daylily/daylily_cli_global.yaml}"
     git_tag=$(yq -r '.daylily.git_tag' "$CONFIG_FILE")
     export SENTIEON_TMPDIR=$(yq -r '.daylily.sentieon_tmpdir' "$CONFIG_FILE")
-    export TMPDIR=$SENTIEON_TMPDIR
-    export SENTIEON_LICENSE_YAM=$(yq -r '.daylily.sentieon_lic_path' "$CONFIG_FILE")
+    export TMPDIR="${DAYOA_RUNTIME_TMPDIR:-$SENTIEON_TMPDIR}"
+    mkdir -p "$TMPDIR" || return 3
+    export TMP="$TMPDIR"
+    export TEMP="$TMPDIR"
     export SENTIEON_INSTALL_DIR=$(yq -r '.daylily.sentieon_install_dir' "$CONFIG_FILE")
     export PATH="$PATH:$SENTIEON_INSTALL_DIR/bin/"
-    if [[ -z "$SENTIEON_LICENSE_YAM" || "$SENTIEON_LICENSE_YAM" == "null" ]]; then
-        echo "ERROR: daylily.sentieon_lic_path is missing from $CONFIG_FILE."
-        return 3
-    fi
-    if [[ ! -f "$SENTIEON_LICENSE_YAM" ]]; then
-        echo "ERROR: daylily.sentieon_lic_path does not exist: $SENTIEON_LICENSE_YAM"
-        return 3
-    else
-        echo "Using sentieon license file: $SENTIEON_LICENSE_YAM from ~/.config/daylily/daylily_cli_global.yaml"
-        export SENTIEON_LICENSE=$SENTIEON_LICENSE_YAM
-    fi
 
     if [[ ! -f ~/.config/daylily/$git_tag ]]; then
         echo ""
@@ -130,15 +170,23 @@ else
     fi
 fi
 
+sentieon_endpoint_helper="$DAY_ROOT/bin/util/sentieon_license_endpoint.bash"
+if [[ ! -f "$sentieon_endpoint_helper" ]]; then
+    echo "ERROR: Sentieon endpoint helper not found: $sentieon_endpoint_helper"
+    return 3
+fi
+source "$sentieon_endpoint_helper" || return 3
+dayoa_resolve_sentieon_license_endpoint "$CONFIG_FILE" || return 3
+
 
 
 # Verify profile exists
-profile_info="$DAY_ROOT/config/day_profiles/$1/templates/profile.info"
+profile_info="$DAY_ROOT/config/day_profiles/$dayp/templates/profile.info"
 if [[ -f "$profile_info" ]]; then
     # Extract environment variables from profile.info
     env_val=$(grep 'env_var_val' "$profile_info" | cut -d ':' -f 2)
     if [[ "$env_val" != "$DAY_PROFILE" ]]; then
-        colr "ERROR: Profile '$1' does not match the expected environment variable value."  "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+        colr "ERROR: Profile '$dayp' does not match the expected environment variable value."  "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
         return 1
     fi
     env_script=$(grep 'env_script' "$profile_info" | cut -d ':' -f 2)
@@ -153,7 +201,7 @@ if [[ -f "$profile_info" ]]; then
     pe_ret_code=$?
     export DYPS1="$mgps1val"
 else
-    colr "ERROR: Profile '$1' not found."  "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
+    colr "ERROR: Profile '$dayp' not found."  "$DY_WT0" "$DY_WB0" "$DY_WS1" 1>&2
     return 1
 fi
 

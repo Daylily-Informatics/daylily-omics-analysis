@@ -2,6 +2,25 @@
 pizzazz: "off"  # on or off
 profile_name: "global"  # this is over-ridden when profile specific config is included
 
+# Minimum acceptable Bjuice QC, not expected/median assay performance.
+bjuice_quality_thresholds:
+  sr_mean_depth_x: 8.0
+  lr_mean_depth_x: 4.0
+  combined_mean_depth_x: 14.0
+  lr_mean_aligned_length_bp: 1000.0
+
+# Run both SV matching profiles for truthset-eligible hybrid AUs.
+blendseq_v1:
+  enabled: true
+  mode: workflow
+
+# Receipt/summary collection only; no VCF rescans in the final custom tables.
+sentdhiomr2_gvcf_variant_outputs_custom_data:
+  threads: 8
+sentdhiomr2_gvcf_report_statistics:
+  threads: 8
+  time: 30
+
 snv_callers_somatic:
   - "senttn"
 
@@ -33,13 +52,45 @@ hyb_ensemble:
 
 parascopy:
   threads: 8
-  mem_mb: 16000
+  mem_mb: 50000
   partition: "i8"
   locus_config: null  # Set to the path of the Parascopy locus configuration JSON.
   reference: null     # Optional override for the reference FASTA used by Parascopy.
   targets: null       # Optional BED/TSV of targets supplied to Parascopy.
   extra_args: ""
 
+gauchian:
+  threads: 1
+  mem_mb: 50000
+  partition: "i192"
+
+cyrius:
+  threads: 8
+  mem_mb: 50000
+  partition: "i192"
+
+pharmcat:
+  jar: ""
+  java_command: "java"
+  vcf_preprocessor_command: "pharmcat_vcf_preprocessor"
+  primary_snv_caller: "sentd"
+  outside_call_sources: []
+  extra_args: ""
+  threads: 4
+  mem_mb: 50000
+  partition: "i192"
+
+smn12:
+  threads: 8
+  mem_mb: 50000
+  partition: "i192"
+
+smncopynumbercaller_contract_validation:
+  threads: 8
+  mem_mb: 50000
+  partition: "i192"
+  max_sample_records: 200000
+  min_norm_bin_present_fraction: 0.95
 
 logs:
     operational:
@@ -52,11 +103,14 @@ logs:
 
 
 smaca:
-  command: "SMAca.py"
+  command: "smaca"
   controls_manifest: ""
   panel_bed: ""
   extra_args: ""
   summary_filename: "SMAca_results.tsv"
+  threads: 8
+  mem_mb: 50000
+  partition: "i192"
   flags:
     case: "--case"
     crai: "--crai"
@@ -67,14 +121,99 @@ smaca:
     sample: "--sample"
     threads: "--threads"
 
+sma_finder:
+  command: "sma_finder"
+  extra_args: ""
+  threads: 1
+  mem_mb: 50000
+  partition: "i192"
 
-# example test data
-remote_samples_table: ".test_data/data/0.01x_3_wgs_HG002_hg38.samples.tsv"
-remote_units_table: ".test_data/data/0.01x_3_wgs_HG002_hg38.units.tsv"
+hapsma:
+  dev_exploratory: true
+  ploidy: "4"
+  start: "bam_single_remap"
+  smn_region: "chr5:69949533-71054170"
+  min_smn_region_mean_coverage: 4
+  calling_target_bed:
+    hg38: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38/SMN_region_38.smn_only.bed"
+    hg38_broad: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38_broad/SMN_region_38.smn_only.bed"
+  calling_target_region: "chr5:70049522-70954173"
+  phaseset_region: "chr5:69949533-71054170"
+  homopolymer_bed:
+    hg38: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38/hg38_smn_100kb_pad_homopolymer_run3.bed"
+    hg38_broad: "/fsx/references/runtime_assets/tool_specific_resources/hapsma/hg38_broad/hg38_broad_smn_100kb_pad_homopolymer_run3.bed"
+  clair3model: "/fsx/references/runtime_assets/tool_specific_resources/clair3/models/r1041_e82_400bps_sup_v500"
+  clair3_optional: "--haploid_sensitive --platform=ont --enable_long_indel"
+  minimap_index:
+    hg38: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38/fasta_fai_minalt/GRCh38_no_alt_analysis_set.fasta"
+    hg38_broad: "/fsx/references/genomic_data/organism_references/H_sapiens/hg38_broad/Homo_sapiens_assembly38.map-ont.mmi"
+  minimap_param: "-y -ax map-ont"
+  fastq_tags: "RG,Mm,Ml,MM,ML"
+  min_read_length: 1000
+  threads: 10
+  mem_mb: 50000
+  partition: "i192"
 
-# STILL WORKING?
-sentieon_liscence_server: "localhost:8990"
+paraphase_ont_exploratory:
+  dev_exploratory: true
+  version: "3.5.0"
+  threads: 10
+  mem_mb: 50000
+  partition: "i192"
 
+longtr_parallel:
+  enabled: false
+  manifest: ""
+  manifests: {}  # Explicit AU-to-manifest paths; mutually exclusive with manifest.
+  threads: 192
+  loci_per_shard: 1000
+  timeout_seconds: null  # No automatic wall-clock cutoff; analysis may set an explicit limit.
+  partition: "i192nvme"
+
+# Independent singleton callers. Enable with an explicit in-clone AU manifest.
+kanpig:
+  enabled: false
+  manifest: ""
+  threads: 8
+  partition: "i96nvme"
+  minimum_variant_bp: 50
+  maximum_variant_bp: 10000
+  minimum_mapping_quality: 5
+
+# Explicit external-input benchmark; does not alter production callsets/profiles.
+kanpig_strict_experiment:
+  enabled: false
+  manifest: ""
+  threads: 8
+  partition: "i96nvme"
+  minimum_variant_bp: 50
+  maximum_variant_bp: 1000000
+  minimum_mapping_quality: 5
+
+specimmune:
+  enabled: false
+  manifest: ""
+  threads: 16
+  partition: "i96nvme"
+  binning_aligner: "bwa"
+  iterations: 1
+  mask_depth: 5
+  minimum_identity: 0.85
+  minor_haplotype_fraction: 0.3
+  candidate_alleles: 200
+  maximum_reads_per_locus: 500
+
+specimmune_database:
+  enabled: false
+  source_manifest: ""
+  output_directory: ""
+  families: [HLA, KIR, CYP, IG_TR]
+  threads: 8
+  partition: "i96nvme"
+
+
+# DayOA 13 example test data. All six inputs are required; no legacy two- or
+# three-manifest discovery or compatibility path is supported.
 
 # DEPRECATED
 rule_action:

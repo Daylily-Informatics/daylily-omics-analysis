@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "$#" -ne 28 ]]; then
-  echo "run_bclconvert_lane.sh expected 28 arguments, got $#; pass __dayoa_no_force__ or -f for the force argument" >&2
+if [[ "$#" -ne 26 ]]; then
+  echo "run_bclconvert_lane.sh expected 26 arguments, got $#; pass __dayoa_no_force__ or -f for the force argument" >&2
   exit 2
 fi
 
@@ -32,90 +32,40 @@ fastq_list="${23}"
 demux_stats="${24}"
 done_path="${25}"
 tile_regex="${26:-}"
-scratch_output_root="${27:-}"
-scratch_available_bytes_min="${28:-0}"
+engine="${DAYOA_BCLCONVERT_ENGINE:-}"
+dragen_binary="${DAYOA_DRAGEN_BINARY:-}"
+dragen_expected_version="${DAYOA_DRAGEN_EXPECTED_VERSION:-}"
+dragen_license_file="${DAYOA_DRAGEN_LICENSE_FILE:-}"
+
+if [[ "$engine" != "bclconvert" && "$engine" != "dragen" ]]; then
+  echo "DAYOA_BCLCONVERT_ENGINE must be explicitly set to bclconvert or dragen" >&2
+  exit 2
+fi
 
 final_output_dir="$lane_output_dir"
-run_output_dir="$final_output_dir"
-scratch_work_dir=""
-
-cleanup_scratch() {
-  local rc=$?
-  local expected_scratch_prefix
-  if [[ -n "$scratch_work_dir" && -d "$scratch_work_dir" ]]; then
-    expected_scratch_prefix="${scratch_output_root%/}/dayoa_bclconvert_"
-    if [[ -z "$scratch_output_root" || "$scratch_work_dir" != "$expected_scratch_prefix"* ]]; then
-      echo "refusing BCL scratch cleanup outside expected root after exit rc=$rc: $scratch_work_dir" >> "$log_path"
-      return
-    fi
-    echo "cleaning BCL scratch work directory after exit rc=$rc: $scratch_work_dir" >> "$log_path"
-    rm -rf -- "$scratch_work_dir"
-  fi
-}
-trap cleanup_scratch EXIT
-
 mkdir -p "$(dirname "$final_output_dir")" "$(dirname "$lane_sample_sheet")" "$(dirname "$log_path")"
 : > "$log_path"
+exec >> "$log_path" 2>&1
+source workflow/scripts/dayoa_spool_publish.bash
+dayoa_spool_init "bclconvert-lane-${lane_number}"
+run_output_dir="$DAYOA_SPOOL_DIR/output"
+local_lane_sample_sheet="$DAYOA_SPOOL_DIR/SampleSheet.csv"
+local_done="$DAYOA_SPOOL_DIR/bclconvert.done"
 if [[ "$force_arg" == "__dayoa_no_force__" ]]; then
   force_arg=""
 elif [[ "$force_arg" != "-f" ]]; then
   echo "BCL force argument must be __dayoa_no_force__ or -f: $force_arg" >> "$log_path"
   exit 2
 fi
-export TMPDIR="${TMPDIR:-/dev/shm}"
-mkdir -p "$TMPDIR"
 if [[ ! -d "$run_dir" ]]; then
   echo "BCL input directory does not exist: $run_dir" >> "$log_path"
   exit 2
 fi
-if [[ -d "$final_output_dir" ]] && find "$final_output_dir" -mindepth 1 ! -type d -print -quit | grep -q .; then
-  echo "BCL output directory contains existing files; refusing to overwrite: $final_output_dir" >> "$log_path"
-  exit 2
-fi
-if [[ -n "$scratch_output_root" ]]; then
-  if [[ "$scratch_output_root" != /* ]]; then
-    echo "bclconvert.scratch_output_root must be an absolute path: $scratch_output_root" >> "$log_path"
-    exit 2
-  fi
-  if [[ ! "$scratch_available_bytes_min" =~ ^[0-9]+$ ]]; then
-    echo "bclconvert.scratch_available_bytes_min must be a non-negative integer: $scratch_available_bytes_min" >> "$log_path"
-    exit 2
-  fi
-  safe_output_id="$(printf '%s' "$final_output_dir" | sed -e 's#^/##' -e 's#[^A-Za-z0-9._-]#_#g')"
-  scratch_work_dir="${scratch_output_root%/}/dayoa_bclconvert_${SLURM_JOB_ID:-manual_$$}/${safe_output_id}"
-  run_output_dir="${scratch_work_dir}/output"
-  if [[ -e "$scratch_work_dir" ]]; then
-    echo "Scratch work directory already exists; refusing to overwrite: $scratch_work_dir" >> "$log_path"
-    exit 2
-  fi
-  mkdir -p "$scratch_work_dir"
-  if [[ "$scratch_available_bytes_min" -gt 0 ]]; then
-    scratch_available_bytes="$(df -PB1 "$scratch_output_root" | awk 'NR == 2 {print $4}')"
-    echo "scratch_available_bytes: ${scratch_available_bytes:-<unknown>}" >> "$log_path"
-    echo "scratch_available_bytes_min: $scratch_available_bytes_min" >> "$log_path"
-    if [[ -z "$scratch_available_bytes" || ! "$scratch_available_bytes" =~ ^[0-9]+$ ]]; then
-      echo "Unable to determine free bytes for BCL scratch output root: $scratch_output_root" >> "$log_path"
-      exit 2
-    fi
-    if [[ "$scratch_available_bytes" -lt "$scratch_available_bytes_min" ]]; then
-      echo "BCL scratch output root free bytes below required minimum: available=$scratch_available_bytes required=$scratch_available_bytes_min path=$scratch_output_root" >> "$log_path"
-      exit 2
-    fi
-  fi
-else
-  mkdir -p "$(dirname "$run_output_dir")"
-fi
-if [[ -d "$run_output_dir" ]]; then
-  find "$run_output_dir" -depth -type d -empty -delete 2>/dev/null || true
-fi
-if [[ -e "$run_output_dir" ]]; then
-  echo "BCL run output directory exists after empty skeleton cleanup; refusing to overwrite: $run_output_dir" >> "$log_path"
-  exit 2
-fi
+mkdir -p "$run_output_dir"
 
 python workflow/scripts/prepare_bclconvert_lane_samplesheet.py \
   --sample-sheet "$sample_sheet" \
-  --out "$lane_sample_sheet" \
+  --out "$local_lane_sample_sheet" \
   --lane "$lane_number" \
   --settings-json "$sample_sheet_settings_json" \
   --settings-by-lane-json "$sample_sheet_settings_by_lane_json" \
@@ -123,15 +73,15 @@ python workflow/scripts/prepare_bclconvert_lane_samplesheet.py \
 
 echo "run_bclconvert_lane L$(printf '%03d' "$lane_number") started: $(date -Is)" >> "$log_path"
 echo "host: $(hostname)" >> "$log_path"
+echo "engine: $engine" >> "$log_path"
 echo "threads: $threads" >> "$log_path"
 echo "TMPDIR: $TMPDIR" >> "$log_path"
-echo "scratch_output_root: ${scratch_output_root:-<none>}" >> "$log_path"
-echo "scratch_available_bytes_min: $scratch_available_bytes_min" >> "$log_path"
+echo "local_storage_backend: $DAYOA_SPOOL_BACKEND" >> "$log_path"
 echo "run_output_dir: $run_output_dir" >> "$log_path"
 echo "final_output_dir: $final_output_dir" >> "$log_path"
 echo "bcl_input_directory: $run_dir" >> "$log_path"
 echo "output_directory: $run_output_dir" >> "$log_path"
-echo "sample_sheet: $lane_sample_sheet" >> "$log_path"
+echo "sample_sheet: $local_lane_sample_sheet" >> "$log_path"
 echo "bcl_only_lane: $lane_number" >> "$log_path"
 echo "tile_regex: ${tile_regex:-<none>}" >> "$log_path"
 echo "sample_sheet_settings_json: $sample_sheet_settings_json" >> "$log_path"
@@ -140,13 +90,47 @@ echo "output_legacy_stats: $output_legacy_stats" >> "$log_path"
 echo "num_unknown_barcodes_reported: $num_unknown_barcodes_reported" >> "$log_path"
 nproc >> "$log_path" 2>&1 || true
 df -h "$TMPDIR" "$run_dir" "$(dirname "$run_output_dir")" "$(dirname "$final_output_dir")" >> "$log_path" 2>&1 || true
-command -v singularity >> "$log_path" 2>&1
-singularity_bind_args=(--bind /fsx:/fsx)
-if [[ -n "$scratch_output_root" ]]; then
-  singularity_bind_args+=(--bind "$scratch_output_root:$scratch_output_root")
+
+runtime_command=()
+if [[ "$engine" == "bclconvert" ]]; then
+  command -v singularity >> "$log_path" 2>&1
+  singularity_bind_args=(--bind /fsx:/fsx --bind "$DAYOA_SPOOL_ROOT:$DAYOA_SPOOL_ROOT")
+  echo "singularity_bind_args: ${singularity_bind_args[*]}" >> "$log_path"
+  runtime_command=(singularity exec "${singularity_bind_args[@]}" "$container_uri" bcl-convert)
+  "${runtime_command[@]}" --version >> "$log_path" 2>&1
+else
+  if [[ -z "$dragen_binary" || -z "$dragen_expected_version" || -z "$dragen_license_file" ]]; then
+    echo "native DRAGEN BCL conversion requires binary, expected version, and license file" >> "$log_path"
+    exit 2
+  fi
+  if [[ ! -x "$dragen_binary" ]]; then
+    echo "native DRAGEN binary is missing or not executable: $dragen_binary" >> "$log_path"
+    exit 2
+  fi
+  if [[ ! -s "$dragen_license_file" ]]; then
+    echo "native DRAGEN license file is missing or empty: $dragen_license_file" >> "$log_path"
+    exit 2
+  fi
+  if [[ "$(stat -c '%a' "$dragen_license_file")" != "600" ]]; then
+    echo "native DRAGEN license file mode must be 600: $dragen_license_file" >> "$log_path"
+    exit 2
+  fi
+  stat -c 'DRAGEN_LICENSE_METADATA=%U:%G:%a:%s:%n' "$dragen_license_file" >> "$log_path"
+  ulimit -n 65535
+  ulimit -l unlimited
+  if [[ "$(ulimit -l)" != "unlimited" ]]; then
+    echo "native DRAGEN BCL conversion requires unlimited memlock" >> "$log_path"
+    exit 2
+  fi
+  unset LD_PRELOAD
+  version_output=$("$dragen_binary" --version 2>&1)
+  printf '%s\n' "$version_output" >> "$log_path"
+  if ! grep -Fq "$dragen_expected_version" <<< "$version_output"; then
+    echo "native DRAGEN version does not match expected version: $dragen_expected_version" >> "$log_path"
+    exit 2
+  fi
+  runtime_command=("$dragen_binary")
 fi
-echo "singularity_bind_args: ${singularity_bind_args[*]}" >> "$log_path"
-singularity exec "${singularity_bind_args[@]}" "$container_uri" bcl-convert --version >> "$log_path" 2>&1
 
 heavy_threads="$((parallel_tiles * conversion_threads + compression_threads + decompression_threads))"
 if [[ "$heavy_threads" -lt 1 ]]; then
@@ -167,7 +151,7 @@ echo "bcl_cpu_heavy_threads: $heavy_threads" >> "$log_path"
 bcl_flags=(
   --bcl-input-directory "$run_dir"
   --output-directory "$run_output_dir"
-  --sample-sheet "$lane_sample_sheet"
+  --sample-sheet "$local_lane_sample_sheet"
   --strict-mode "$strict_mode"
   --first-tile-only "$first_tile_only"
   --bcl-sampleproject-subdirectories "$sampleproject_subdirectories"
@@ -180,6 +164,13 @@ bcl_flags=(
   --output-legacy-stats "$output_legacy_stats"
   --num-unknown-barcodes-reported "$num_unknown_barcodes_reported"
 )
+if [[ "$engine" == "dragen" ]]; then
+  bcl_flags=(
+    --bcl-conversion-only true
+    "${bcl_flags[@]}"
+    --lic-credentials "$dragen_license_file"
+  )
+fi
 if [[ -n "$tile_regex" ]]; then
   bcl_flags+=(--tiles "$tile_regex")
 else
@@ -190,24 +181,31 @@ if [[ -n "$force_arg" ]]; then
 fi
 
 printf 'bcl-convert command:' >> "$log_path"
-printf ' %q' singularity exec "${singularity_bind_args[@]}" "$container_uri" bcl-convert "${bcl_flags[@]}" >> "$log_path"
+printf ' %q' "${runtime_command[@]}" "${bcl_flags[@]}" >> "$log_path"
 printf '\n' >> "$log_path"
-singularity exec "${singularity_bind_args[@]}" "$container_uri" bcl-convert "${bcl_flags[@]}" >> "$log_path" 2>&1
+"${runtime_command[@]}" "${bcl_flags[@]}" >> "$log_path" 2>&1
 
-run_fastq_list="$run_output_dir/Reports/fastq_list.csv"
-run_demux_stats="$run_output_dir/Reports/Demultiplex_Stats.csv"
-test -s "$run_fastq_list"
-test -s "$run_demux_stats"
-if [[ -n "$scratch_work_dir" ]]; then
-  echo "moving BCL Convert output from scratch to final output directory: $(date -Is)" >> "$log_path"
-  mkdir -p "$final_output_dir"
-  rsync -a --remove-source-files --human-readable --stats "$run_output_dir/" "$final_output_dir/" >> "$log_path" 2>&1
-  find "$run_output_dir" -depth -type d -empty -delete 2>/dev/null || true
-  find "$scratch_work_dir" -depth -type d -empty -delete 2>/dev/null || true
-fi
-test -s "$fastq_list"
-test -s "$demux_stats"
-mkdir -p "$(dirname "$done_path")"
-touch "$done_path"
+local_fastq_list="$run_output_dir/Reports/fastq_list.csv"
+local_demux_stats="$run_output_dir/Reports/Demultiplex_Stats.csv"
+test -f "$local_fastq_list"
+test -f "$local_demux_stats"
+python workflow/scripts/rewrite_bclconvert_fastq_list_paths.py \
+  --fastq-list "$local_fastq_list" \
+  --from-root "$run_output_dir" \
+  --to-root "$final_output_dir" \
+  >> "$log_path" 2>&1
+python workflow/scripts/publish_scratch_directory.py \
+  --source "$run_output_dir" \
+  --destination "$final_output_dir" \
+  --scratch-root "$DAYOA_SPOOL_DIR" \
+  >> "$log_path" 2>&1
+printf 'complete\n' > "$local_done"
+dayoa_publish_stage "$local_lane_sample_sheet" "$lane_sample_sheet" >/dev/null
+sample_sheet_partial="$DAYOA_PUBLISH_PARTIAL_PATH"
+dayoa_publish_stage "$local_done" "$done_path" >/dev/null
+done_partial="$DAYOA_PUBLISH_PARTIAL_PATH"
+dayoa_publish_commit "$sample_sheet_partial" "$lane_sample_sheet"
+dayoa_publish_commit_marker "$done_partial" "$done_path"
 df -h "$TMPDIR" "$run_dir" "$final_output_dir" >> "$log_path" 2>&1 || true
 echo "run_bclconvert_lane L$(printf '%03d' "$lane_number") finished: $(date -Is)" >> "$log_path"
+dayoa_spool_finish

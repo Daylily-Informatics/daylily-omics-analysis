@@ -4,6 +4,7 @@ from pathlib import Path
 
 from daylily_omics_analysis.pipeline_reports import (
     RuleSummary,
+    benchmark_stats,
     parse_rule_summaries,
     write_mermaid,
     write_snapshot,
@@ -49,7 +50,7 @@ printf '%s\\n' '%PDF-1.4 test' > "$out"
         output_dir=tmp_path,
         genome_build="hg38",
         state="planned",
-        command="bin/day_run produce_alignstats",
+        command="bin/dy_run produce_alignstats",
         renderer=str(renderer),
         write_details=True,
     )
@@ -68,6 +69,22 @@ def test_parse_rule_summaries_requires_rules_directory(tmp_path: Path) -> None:
         assert "Rules directory is missing" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("expected missing rules directory to fail")
+
+
+def test_pipeline_benchmark_stats_accepts_normalized_global_rows(tmp_path: Path) -> None:
+    summary = tmp_path / "results/day/hg38/reports/benchmarks_summary.tsv"
+    summary.parent.mkdir(parents=True)
+    summary.write_text(
+        "sample\trule\ts\ttask_cost\n"
+        "__global__\taggregate_report_components\t0.5\t0.125\n"
+        "HG003\tsentdhiomr2.scope\t1.0\t0.001\n",
+        encoding="utf-8",
+    )
+
+    assert benchmark_stats(tmp_path, "hg38") == {
+        "aggregate_report_components": {"count": 1, "avg": 0.5, "min": 0.5, "max": 0.5},
+        "sentdhiomr2.scope": {"count": 1, "avg": 1.0, "min": 1.0, "max": 1.0},
+    }
 
 
 def test_mermaid_snapshot_does_not_cap_rule_count(tmp_path: Path) -> None:

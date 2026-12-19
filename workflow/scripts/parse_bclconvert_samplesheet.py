@@ -41,7 +41,7 @@ def parse_args() -> argparse.Namespace:
         description="Validate and normalize a BCL Convert sample sheet."
     )
     parser.add_argument("--sample-sheet", required=True, help="Input sample sheet CSV")
-    parser.add_argument("--samples-tsv", required=True, help="Reference samples.tsv")
+    parser.add_argument("--inputs-json", required=True, help="Analysis input JSON with declared samples")
     parser.add_argument(
         "--normalized-out",
         required=True,
@@ -76,25 +76,12 @@ def fail(message: str) -> None:
     raise SampleSheetError(message)
 
 
-def load_sample_ids(samples_tsv: str) -> set[str]:
-    with open(samples_tsv, newline="", encoding="utf-8-sig") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
-        if not reader.fieldnames:
-            fail(f"samples.tsv is empty: {samples_tsv}")
-
-        header_map = {name.strip().upper(): name for name in reader.fieldnames if name}
-        sample_col = header_map.get("SAMPLEID") or header_map.get("SAMPLE_ID")
-        if sample_col is None:
-            fail("samples.tsv must contain a SAMPLEID or SAMPLE_ID column")
-
-        sample_ids: set[str] = set()
-        for row in reader:
-            sample_id = (row.get(sample_col) or "").strip()
-            if sample_id:
-                sample_ids.add(sample_id)
-
+def load_sample_ids(inputs_json: str) -> set[str]:
+    from daylily_omics_analysis.analysis_inputs import load_analysis_inputs
+    inputs = load_analysis_inputs(inputs_json)
+    sample_ids = {row["SAMPLEID"] for row in inputs.records["samples"]}
     if not sample_ids:
-        fail(f"samples.tsv contains no SAMPLEID values: {samples_tsv}")
+        fail("BCL Convert requires declared samples in controller_analysis_units_inputs.json")
     return sample_ids
 
 
@@ -272,7 +259,7 @@ def write_normalized_sample_sheet(sample_sheet: str, normalized_out: str, runtim
 
 def main() -> int:
     args = parse_args()
-    sample_ids = load_sample_ids(args.samples_tsv)
+    sample_ids = load_sample_ids(args.inputs_json)
     sections = read_sections(args.sample_sheet)
     section_map: dict[str, dict[str, object]] = {}
 

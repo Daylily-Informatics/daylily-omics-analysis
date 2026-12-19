@@ -3,7 +3,7 @@
 # augment_setup_and_run_dayoa.bash
 #
 # Wrapper that initialises a daylily analysis directory, activates the
-# execution environment, and launches a Snakemake workflow via day_run.
+# execution environment, and launches a Snakemake workflow via dy-r.
 #
 # USAGE (must be *sourced*, not executed, because dyoainit uses `return`):
 #
@@ -116,4 +116,4 @@ unset _DYOA_WRAPPER_ACTIVATE_STATUS
 
 # --- Run (word-split targets/flags intentionally) --------------------------
 # shellcheck disable=SC2086
-bash bin/day_run $SNAKEMAKE_TARGETS $SNAKEMAKE_FLAGS $DRY_RUN
+bin/dy_run --inputs-json config/controller_analysis_units_inputs.json $SNAKEMAKE_TARGETS $SNAKEMAKE_FLAGS $DRY_RUN

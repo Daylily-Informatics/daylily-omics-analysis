@@ -1,0 +1,4 @@
+<LibraryInfo RunId="example-run">
+  <Sample Name="exampleA" Index_Label="Z0157" unknown_fake_field="preserve_me"/>
+  <Sample Name="exampleB" Index_Label="Z0158"/>
+</LibraryInfo>

@@ -213,7 +213,6 @@ if True:
                     """
 
                     # The manual command I first experimented with
-                    # What it looks like to align/sort & dedup a file from S3 as it transfers.bwa-mem2 mem  -Y -K 150000000000 -k 19 -t 254 -p  /l/data/external_data/research_experiments/PHYTO__RESOURCES/genomic_data/organism_refrences/human/human_g1k_v37_modified.fasta/bwa-mem2vanilla/human_g1k_v37_modified.fasta <(rclone cat rcloneHandle:/l/home/jmajor/public_html/EXPERIMENTS/20220302/day_experiments/main/PMGRC-108-108-0.bam | samtools view --input-fmt=BAM --output-fmt=BAM -u -h -@ 5 | bamtofastq  S=s O=o 02=o2   ) | bamsort level=1 SO=coordinate blockmb=60000 index=1 indexfilename=testO.bam.bai inputformat=sam outputformat=bam inputthreads=5 outputthreads=5 O=testO.bam fixmates=1 calmdn=1 calmdnmreference=/l/data/external_data/research_experiments/PHYTO__RESOURCES/genomic_data/organism_refrences/human/human_g1k_v37_modified.fasta/bwa-mem2vanilla/human_g1k_v37_modified.fasta calmdnmrecompindetonly=1 adddupmarksupport=1 markduplicates=1 sortthreads=250
 
     elif 'remote_fastq' in config:
         # These are rclone described fastqs.  Here, we simply fetch them and make copies to where we usually link to local fastqs
