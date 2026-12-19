@@ -31,8 +31,6 @@ FIXTURE_UNKNOWN="${FIXTURE_DIR}/Top_Unknown_Barcodes.csv"
 FIXTURE_HOPPING="${FIXTURE_DIR}/Index_Hopping_Counts.csv"
 FIXTURE_RUN_DIR="${FIXTURE_DIR}/run_dir"
 
-PROFILE_TEMPLATE="config/day_profiles/local/templates/rule_config.yaml"
-PROFILE_FILE="config/day_profiles/local/rule_config.yaml"
 
 
 test_result() {
@@ -167,139 +165,6 @@ else:
 
 Path(dst).write_text("\n".join(lines) + "\n", encoding="utf-8")
 ' "$src" "$dst" "$mode"
-}
-
-
-find_snakemake_cmd() {
-  if command -v snakemake >/dev/null 2>&1; then
-    printf '%s\n' "snakemake"
-    return 0
-  fi
-  if python3 -c 'import snakemake' >/dev/null 2>&1; then
-    printf '%s\n' "python3 -m snakemake"
-    return 0
-  fi
-  return 1
-}
-
-
-patch_test_profile() {
-  local target="$1"
-  local sample_sheet="$2"
-  local run_dir="$3"
-  local output_root="$4"
-
-  python3 -c '
-from pathlib import Path
-import sys
-
-target, sample_sheet, run_dir, output_root = sys.argv[1:5]
-path = Path(target)
-lines = path.read_text(encoding="utf-8").splitlines()
-in_block = False
-updated = []
-for line in lines:
-    stripped = line.strip()
-    if stripped == "bclconvert:":
-        in_block = True
-        updated.append(line)
-        continue
-    if in_block and stripped and not line.startswith("    "):
-        in_block = False
-    if in_block:
-        if line.startswith("    run_dir:"):
-            line = f"    run_dir: \"{run_dir}\""
-        elif line.startswith("    sample_sheet:"):
-            line = f"    sample_sheet: \"{sample_sheet}\""
-        elif line.startswith("    output_root:"):
-            line = f"    output_root: \"{output_root}\""
-    updated.append(line)
-path.write_text("\n".join(updated) + "\n", encoding="utf-8")
-' "$target" "$sample_sheet" "$run_dir" "$output_root"
-}
-
-
-with_temp_profile() {
-  local workdir="$1"
-  local callback="$2"
-  shift 2
-  local backup_profile="${workdir}/rule_config.backup"
-  local backup_samples="${workdir}/samples.tsv.backup"
-  local backup_units="${workdir}/units.tsv.backup"
-
-  mkdir -p "$(dirname "$PROFILE_FILE")" config "$FIXTURE_RUN_DIR/Data/Intensities/BaseCalls/L001"
-
-  if [[ -f "$PROFILE_FILE" ]]; then
-    cp "$PROFILE_FILE" "$backup_profile"
-  fi
-  if [[ -f config/samples.tsv ]]; then
-    cp config/samples.tsv "$backup_samples"
-  fi
-  if [[ -f config/units.tsv ]]; then
-    cp config/units.tsv "$backup_units"
-  fi
-
-  cp "$PROFILE_TEMPLATE" "$PROFILE_FILE"
-  patch_test_profile "$PROFILE_FILE" "$FIXTURE_SHEET" "$FIXTURE_RUN_DIR" "${workdir}/results"
-
-  export DAY_ROOT="$REPO_ROOT"
-  export DAY_BIOME="AWSPC"
-  export DAY_PROFILE="local"
-  export DAY_GENOME_BUILD="hg38"
-  export DAY_CONTACT_EMAIL="test@example.com"
-
-  "$callback" "$workdir" "$@"
-  local exit_code=$?
-
-  if [[ -f "$backup_profile" ]]; then
-    mv "$backup_profile" "$PROFILE_FILE"
-  else
-    rm -f "$PROFILE_FILE"
-  fi
-  if [[ -f "$backup_samples" ]]; then
-    mv "$backup_samples" config/samples.tsv
-  else
-    rm -f config/samples.tsv
-  fi
-  if [[ -f "$backup_units" ]]; then
-    mv "$backup_units" config/units.tsv
-  else
-    rm -f config/units.tsv
-  fi
-
-  return "$exit_code"
-}
-
-
-run_bootstrap_dryrun_case() {
-  local workdir="$1"
-  local mode="$2"
-  local log="$workdir/bootstrap.dryrun.log"
-  local snakemake_cmd
-
-  snakemake_cmd="$(find_snakemake_cmd)" || return 2
-  if [[ "$mode" == "missing" ]]; then
-    rm -f config/units.tsv
-  else
-    : > config/units.tsv
-  fi
-  eval "$snakemake_cmd -n produce_bclconvert_fastqs_and_metrics > \"$log\" 2>&1"
-}
-
-
-run_nonbootstrap_dryrun_case() {
-  local workdir="$1"
-  local mode="$2"
-  local log="$workdir/nonbootstrap.dryrun.log"
-  local snakemake_cmd
-
-  snakemake_cmd="$(find_snakemake_cmd)" || return 2
-  if [[ "$mode" == "missing" ]]; then
-    rm -f config/units.tsv
-  else
-    : > config/units.tsv
-  fi
-  eval "$snakemake_cmd -n produce_fastqc_html > \"$log\" 2>&1"
 }
 
 
@@ -563,8 +428,7 @@ assert "DAYOA_BCLCONVERT_TILE_SHARDS = True" in text
 assert "BCL_MERGE_LANE_FASTQS" in text
 assert "BCL_MERGE_TILE_FASTQS" in text
 assert "BCL_CONSTRAINT" in text
-assert "BCL_SCRATCH_OUTPUT_ROOT" in text
-assert "BCL_SCRATCH_AVAILABLE_BYTES_MIN" in text
+assert "DAYOA_BCLCONVERT_ENGINE" in text
 assert "BCL_SHARED_THREAD_ODIRECT_OUTPUT_RAW" in text
 assert "BCL_TILE_SHARDING_ACTIVE" in text
 assert "rule run_bclconvert_lane:" in text
@@ -591,22 +455,20 @@ assert "force_arg=\"-f\" if BCL_FORCE else \"__dayoa_no_force__\"" in text
 assert "{params.force_arg:q} {threads:q} {log:q}" in text
 assert "{params.force:q} {threads:q} {log:q}" not in text
 helper_text = Path("workflow/scripts/run_bclconvert_lane.sh").read_text()
-assert "expected 28 arguments" in helper_text
+assert "expected 26 arguments" in helper_text
 assert "__dayoa_no_force__" in helper_text
-assert "trap cleanup_scratch EXIT" in helper_text
-assert "expected_scratch_prefix=" in helper_text
-assert "/dayoa_bclconvert_" in helper_text
-assert "rm -rf --" in helper_text
-assert "scratch_work_dir" in helper_text
-assert "find \"$final_output_dir\" -mindepth 1 ! -type d -print -quit" in helper_text
-assert "BCL output directory contains existing files; refusing to overwrite" in helper_text
-assert "find \"$run_output_dir\" -depth -type d -empty -delete" in helper_text
-assert "BCL run output directory exists after empty skeleton cleanup" in helper_text
-assert "mkdir -p \"$run_output_dir\"" not in helper_text
+assert "source workflow/scripts/dayoa_spool_publish.bash" in helper_text
+assert "dayoa_spool_init" in helper_text
+assert "run_output_dir=\"$DAYOA_SPOOL_DIR/output\"" in helper_text
+assert "--source \"$run_output_dir\"" in helper_text
+assert "--destination \"$final_output_dir\"" in helper_text
+assert "--scratch-root \"$DAYOA_SPOOL_DIR\"" in helper_text
+assert helper_text.index("publish_scratch_directory.py") < helper_text.index("dayoa_publish_commit ") < helper_text.index("dayoa_publish_commit_marker") < helper_text.index("dayoa_spool_finish")
+assert "mkdir -p \"$final_output_dir\"" not in helper_text
 assert "rule bclconvert_demux_fastq_qc:" in text
 assert "workflow/scripts/prepare_bclconvert_demux_fastqc_inputs.py" in text
 assert "BCL_DEMUX_FASTQC_MQC" in text
-assert "FASTQC_ENV = \"../envs/fastqc_v0.1.yaml\"" in text
+assert "FASTQC_ENV = \"../envs/fastqc_v0.2.yaml\"" in text
 assert "BCL_STAGING_MODE" not in text
 assert "Copying mounted BCL files with sharded cp" not in text
 assert "cp -aL --sparse=always" not in text
@@ -621,7 +483,7 @@ rule_names = [
     "run_bclconvert_tile_shard",
     "merge_bclconvert_tile_shards",
     "run_bclconvert",
-    "bclconvert_generate_units_tsv",
+    "bclconvert_generate_libraries_tsv",
     "bclconvert_metrics_summary",
     "bclconvert_metrics_multiqc_exports",
     "bclconvert_demux_fastq_qc",
@@ -649,65 +511,51 @@ for idx, name in enumerate(rule_names):
   test_result "verify nf-core container invocation and shell-only new rules" "$?"
 }
 
-test_bootstrap_blank_or_missing_units_gate() {
-  local tmpdir exit_code
-  tmpdir="$(mktemp -d)"
-  if find_snakemake_cmd >/dev/null 2>&1; then
-    with_temp_profile "$tmpdir" run_bootstrap_dryrun_case "missing"
-    exit_code=$?
-    if [[ $exit_code -eq 0 ]]; then
-      with_temp_profile "$tmpdir" run_bootstrap_dryrun_case "blank"
-      exit_code=$?
-    fi
-  else
-    echo -e "${YELLOW}INFO${NC}: snakemake not available; using static bootstrap gating assertions"
-    python3 -c '
+test_bootstrap_explicit_controller_inputs() {
+  python3 - "$FIXTURE_SAMPLES" "$COMMON_FILE" <<'PYCODE'
+import sys
 from pathlib import Path
-text = Path("workflow/rules/common.smk").read_text(encoding="utf-8")
-assert "produce_bclconvert_fastqs" in text
-assert "produce_bclconvert_metrics" in text
-assert "produce_bclconvert_multiqc" in text
-assert "produce_bclconvert_fastqs_and_metrics" in text
-assert "allow_bootstrap=BCL_BOOTSTRAP_MODE" in text
-assert "if not BCL_BOOTSTRAP_MODE:" in text
-' 
-    exit_code=$?
-  fi
-  rm -rf "$tmpdir"
-  test_result "allow blank or missing units.tsv only for bootstrap targets" "$exit_code"
+from daylily_omics_analysis.analysis_inputs import load_analysis_inputs
+
+inputs = load_analysis_inputs(sys.argv[1])
+assert inputs.kind == "analysis"
+assert inputs.records["analysis_units"]
+text = Path(sys.argv[2]).read_text(encoding="utf-8")
+for name in ("produce_bclconvert_fastqs", "produce_bclconvert_metrics",
+             "produce_bclconvert_multiqc", "produce_bclconvert_fastqs_and_metrics"):
+    assert name in text.split("BCL_BOOTSTRAP_TARGETS = {", 1)[1].split("}", 1)[0]
+assert "BCL_BOOTSTRAP_MODE = bool(_requested_target_names() & BCL_BOOTSTRAP_TARGETS)" in text
+assert "kind=run_qc cannot be combined with BCL Convert bootstrap" in text
+PYCODE
+  test_result "bind bootstrap targets to the explicit controller document" "$?"
 }
 
-
-test_nonbootstrap_blank_or_missing_units_fails() {
-  local tmpdir exit_code
-  tmpdir="$(mktemp -d)"
-  if find_snakemake_cmd >/dev/null 2>&1; then
-    with_temp_profile "$tmpdir" run_nonbootstrap_dryrun_case "missing"
-    exit_code=$?
-    if [[ $exit_code -eq 0 ]]; then
-      exit_code=1
-    else
-      exit_code=0
-    fi
-    if [[ $exit_code -eq 0 ]]; then
-      with_temp_profile "$tmpdir" run_nonbootstrap_dryrun_case "blank"
-      if [[ $? -eq 0 ]]; then
-        exit_code=1
-      fi
-    fi
-  else
-    echo -e "${YELLOW}INFO${NC}: snakemake not available; using static non-bootstrap gating assertions"
-    python3 -c '
+test_reject_missing_or_blank_analysis_records() {
+  python3 - "$FIXTURE_SAMPLES" <<'PYCODE'
+import json
 from pathlib import Path
-text = Path("workflow/rules/common.smk").read_text(encoding="utf-8")
-assert "The units table was not found at {path}." in text
-assert "The units table at {path} is empty." in text
-assert "The units table at {path} has headers but no data rows." in text
-' >/dev/null 2>&1
-    exit_code=0
-  fi
-  rm -rf "$tmpdir"
-  test_result "keep non-bootstrap targets failing on blank or missing units.tsv" "$exit_code"
+import sys
+from tempfile import TemporaryDirectory
+from daylily_omics_analysis.analysis_inputs import AnalysisInputsError, load_analysis_inputs
+from daylily_omics_analysis.manifest_contract import ManifestContractError
+
+with TemporaryDirectory() as base:
+    path = Path(base) / "controller_analysis_units_inputs.json"
+    for mode in ("missing", "empty", "missing_key"):
+        data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+        if mode == "empty":
+            data["analysis_units"] = []
+        if mode == "missing_key":
+            del data["analysis_units"]
+        if mode != "missing":
+            path.write_text(json.dumps(data), encoding="utf-8")
+        try:
+            load_analysis_inputs(path)
+        except (AnalysisInputsError, ManifestContractError, FileNotFoundError):
+            continue
+        raise AssertionError(f"accepted {mode} analysis inputs")
+PYCODE
+  test_result "reject missing and empty analysis units without starting a workflow" "$?"
 }
 
 
@@ -727,8 +575,8 @@ main() {
   test_generate_units_tsv
   test_metrics_summary_outputs
   test_header_only_index_hopping_is_allowed
-  test_bootstrap_blank_or_missing_units_gate
-  test_nonbootstrap_blank_or_missing_units_fails
+  test_bootstrap_explicit_controller_inputs
+  test_reject_missing_or_blank_analysis_records
   test_rule_text_shell_only
 
   echo ""
