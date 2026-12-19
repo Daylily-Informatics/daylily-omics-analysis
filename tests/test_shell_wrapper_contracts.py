@@ -124,6 +124,9 @@ def test_day_run_failed_snakemake_writes_marker_and_exits_nonzero(
     document = json.loads(inputs.read_text(encoding="utf-8"))
     document["settings"]["recipe_generation"] = "prodv3"
     inputs.write_text(json.dumps(document), encoding="utf-8")
+    (day_root / "config/analysis_input_migration_provenance.json").write_text(
+        json.dumps({"fields": []}), encoding="utf-8",
+    )
     for layer in (
         "global.yaml", "global_AWSPC.yaml", "supporting_files/hg38_supporting_files.yaml",
         "day_profiles/prodv3_defaults.yaml", "day_profiles/prodv3_alignment.yaml",
