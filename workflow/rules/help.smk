@@ -239,6 +239,8 @@ rule test_benchmark:
         vcpu=2,
         threads=2,
         partition="i8,i128,i192,i192mem,bcl2fq-i384-nvme-test"
+    benchmark:
+        MDIR + "benchmarks/test_benchmark.bench.tsv"
     log:
         MDIR + "logs/test_benchmark.log"
     shell:
@@ -256,6 +258,8 @@ rule help:
         vcpu=1,
         threads=1,
         partition="i8,i192,i192mem",
+    benchmark:
+        MDIR + "benchmarks/help.bench.tsv"
     log:
         MDIR + "logs/help.log"
     shell:

@@ -40,6 +40,7 @@ def _hg003_three_library_manifests() -> dict[str, list[dict[str, str]]]:
         "specimens.tsv": [
             {
                 "SPECIMEN_ID": "HG003-specimen",
+                "SUBJECT_EUID": "fixture_subject",
                 "SPECIMEN_EUID": "Z-HG003-SPECIMEN-01",
                 "SPECIMEN_TYPE": "reference-material",
             }
@@ -266,7 +267,10 @@ def test_projects_declared_source_alignment_metadata_with_native_alignment(
     source[aligner_field] = aligner
     if source_field == "ULTIMA_CRAM":
         source["MODALITY"] = "sr"
-        manifests["analysis_unit_inputs.tsv"][0]["ROLE"] = "sr"
+        manifests["sequencing_inputs.tsv"] = [source]
+        manifests["libraries.tsv"] = [manifests["libraries.tsv"][2]]
+        link = manifests["analysis_unit_inputs.tsv"][0]
+        manifests["analysis_unit_inputs.tsv"] = [dict(link, ROLE="sr", INPUT_ORDINAL="1")]
 
     row = resolve_analysis_unit_rows(manifests)[0]
 
@@ -297,7 +301,10 @@ def test_preserves_activating_ultima_fraction_with_selected_ultima_cram() -> Non
     source["ONT_R1_PATH"] = ""
     source["ULTIMA_CRAM"] = "/mounted/ultima/HG003.cram"
     source["ULTIMA_CRAM_ALIGNER"] = "ug"
-    manifests["analysis_unit_inputs.tsv"][0]["ROLE"] = "sr"
+    manifests["sequencing_inputs.tsv"] = [source]
+    manifests["libraries.tsv"] = [manifests["libraries.tsv"][2]]
+    link = manifests["analysis_unit_inputs.tsv"][0]
+    manifests["analysis_unit_inputs.tsv"] = [dict(link, ROLE="sr", INPUT_ORDINAL="1")]
     manifests["analysis_units.tsv"][0]["ULTIMA_SUBSAMPLE_PCT"] = "0.750"
 
     row = resolve_analysis_unit_rows(manifests)[0]
@@ -409,7 +416,7 @@ def test_four_attempts_reuse_same_inputs_and_only_fourth_is_downsampled() -> Non
 
 def test_output_is_deterministic_and_follows_analysis_units_manifest_order():
     manifests = _hg003_three_library_manifests()
-    manifests["specimens.tsv"].append({"SPECIMEN_ID": "other-specimen"})
+    manifests["specimens.tsv"].append({"SPECIMEN_ID": "other-specimen", "SUBJECT_EUID": "fixture_subject_other-specimen"})
     manifests["samples.tsv"].append(
         {"SAMPLEID": "other-sample", "SPECIMEN_ID": "other-specimen"}
     )
@@ -469,7 +476,7 @@ def test_output_is_deterministic_and_follows_analysis_units_manifest_order():
     assert first[1]["ANALYSIS_UNIT_UID"] == THREE_LIBRARY_RUNTIME_ANALYSIS_UNIT_UID
 
 
-def test_euids_are_optional_for_ordinary_analysis():
+def test_non_subject_euids_are_optional_for_ordinary_analysis():
     manifests = _hg003_three_library_manifests()
     for manifest_name in (
         "specimens.tsv",
@@ -480,7 +487,7 @@ def test_euids_are_optional_for_ordinary_analysis():
     ):
         for row in manifests[manifest_name]:
             for field in tuple(row):
-                if field.endswith("_EUID"):
+                if field.endswith("_EUID") and field != "SUBJECT_EUID":
                     del row[field]
 
     row = resolve_analysis_unit_rows(manifests)[0]
@@ -502,6 +509,7 @@ def test_euids_are_optional_for_ordinary_analysis():
     ("manifest_name", "key_field"),
     [
         ("specimens.tsv", "SPECIMEN_ID"),
+        ("specimens.tsv", "SUBJECT_EUID"),
         ("samples.tsv", "SAMPLEID"),
         ("libraries.tsv", "LIBRARY_ID"),
         ("sequencing_inputs.tsv", "SEQUENCING_INPUT_UID"),
@@ -608,7 +616,7 @@ def test_rejects_unreferenced_entities():
 
 def test_rejects_analysis_unit_crossing_samples():
     manifests = _hg003_three_library_manifests()
-    manifests["specimens.tsv"].append({"SPECIMEN_ID": "other-specimen"})
+    manifests["specimens.tsv"].append({"SPECIMEN_ID": "other-specimen", "SUBJECT_EUID": "fixture_subject_other-specimen"})
     manifests["samples.tsv"].append(
         {"SAMPLEID": "other-sample", "SPECIMEN_ID": "other-specimen"}
     )
@@ -620,7 +628,7 @@ def test_rejects_analysis_unit_crossing_samples():
 
 def test_rejects_inputs_that_disagree_with_analysis_unit_sample_fk():
     manifests = _hg003_three_library_manifests()
-    manifests["specimens.tsv"].append({"SPECIMEN_ID": "other-specimen"})
+    manifests["specimens.tsv"].append({"SPECIMEN_ID": "other-specimen", "SUBJECT_EUID": "fixture_subject_other-specimen"})
     manifests["samples.tsv"].append(
         {"SAMPLEID": "other-sample", "SPECIMEN_ID": "other-specimen"}
     )
@@ -765,8 +773,8 @@ def test_rejects_implicit_combination_of_scalar_aligned_inputs():
         resolve_analysis_units(manifests)
 
 
-@pytest.mark.parametrize("invalid_library_id", ["HG003_library", "HG003.library"])
-def test_runtime_identity_rejects_underscore_and_dot_without_rewriting(
+@pytest.mark.parametrize("invalid_library_id", ["HG003/library", "HG003.library"])
+def test_runtime_identity_rejects_slash_and_dot_without_rewriting(
     invalid_library_id: str,
 ) -> None:
     manifests = _hg003_three_library_manifests()
@@ -775,9 +783,15 @@ def test_runtime_identity_rejects_underscore_and_dot_without_rewriting(
 
     with pytest.raises(
         AnalysisInputResolutionError,
-        match="underscore and dot are not allowed",
+        match="unsafe sequencing input" if "/" in invalid_library_id else "dots are not allowed",
     ):
         resolve_analysis_units(manifests)
+
+
+def test_constructed_runtime_identity_preserves_underscores():
+    value = construct_analysis_unit_id(sample_id="sample_a", specimen_id="specimen",
+        library_ids=("library_one",), analysis_id="analysis")
+    assert value == "sample_a-specimen-library_one-analysis"
 
 
 def test_constructed_runtime_identity_uses_literal_hyphen_join() -> None:
@@ -849,7 +863,7 @@ def test_non_ursa_workflow_analysis_unit_uses_na_prefix_when_external_id_is_blan
     ("external_sample_id", "analysis_unit_euid", "field"),
     [
         ("HG003/unsafe", "", "EXTERNAL_SAMPLE_ID"),
-        ("HG003", "M_BN_unsafe", "ANALYSIS_UNIT_EUID"),
+        ("HG003", "unsafe/component", "ANALYSIS_UNIT_EUID"),
     ],
 )
 def test_workflow_analysis_unit_rejects_unsafe_visible_identity_components(
@@ -866,8 +880,8 @@ def test_workflow_analysis_unit_rejects_unsafe_visible_identity_components(
 def test_rejects_ambiguous_hyphen_join_collision_before_dag_construction() -> None:
     manifests = {
         "specimens.tsv": [
-            {"SPECIMEN_ID": "C"},
-            {"SPECIMEN_ID": "B-C"},
+            {"SPECIMEN_ID": "C", "SUBJECT_EUID": "fixture_subject_C"},
+            {"SPECIMEN_ID": "B-C", "SUBJECT_EUID": "fixture_subject_B-C"},
         ],
         "samples.tsv": [
             {"SAMPLEID": "A-B", "SPECIMEN_ID": "C"},

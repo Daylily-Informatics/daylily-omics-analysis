@@ -8,6 +8,11 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+DISABLE_DEFAULT_WORKFLOW_ARTIFACTS = [
+    "--produce-filegraph", "false",
+    "--produce-rulegraph", "false",
+    "--produce-dag", "false",
+]
 
 
 def _read(path: str) -> str:
@@ -108,39 +113,25 @@ def test_day_run_exports_active_conda_executable_for_snakemake_child_shells() ->
 def test_day_run_failed_snakemake_writes_marker_and_exits_nonzero(
     tmp_path: Path,
 ) -> None:
+    from analysis_fixture import write_inputs
     fakebin = tmp_path / "fakebin"
     profile = tmp_path / "profile"
     fake_tmp = tmp_path / "daytmp"
+    day_root = tmp_path / "daylily-omics-analysis"
     fakebin.mkdir()
     profile.mkdir()
-    (tmp_path / "bin").symlink_to(REPO_ROOT / "bin", target_is_directory=True)
-    (tmp_path / "workflow").symlink_to(REPO_ROOT / "workflow", target_is_directory=True)
-
-    (tmp_path / "config").mkdir()
-    request = "config/controller_analysis_units_inputs.json"
-    example = REPO_ROOT / "config/examples/run_qc/controller_analysis_units_inputs.json"
-    (tmp_path / request).write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
-    migration = "config/analysis_input_migration_provenance.json"
-    (tmp_path / migration).write_text(_read(migration), encoding="utf-8")
-    for path in (
-        "global.yaml", "global_AWSPC.yaml", "day_profiles/test/rule_config.yaml",
-        "supporting_files/hg38_supporting_files.yaml", "day_profiles/prodv3_defaults.yaml",
-        "day_profiles/prodv3_alignment.yaml", "prodv3_sentieon.yaml", "prodv3_cpu_tools.yaml",
+    day_root.mkdir()
+    (day_root / "config").mkdir()
+    inputs = write_inputs(day_root / "config/controller_analysis_units_inputs.json", ["HG002"])
+    for git_args in (
+        ["init", "-q", "-b", "fixture"],
+        ["-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-qm", "Fixture", "--allow-empty"],
+        ["-c", "user.email=test@example.invalid", "-c", "user.name=Test", "tag", "-a", "1.0.0", "-m", "Fixture"],
     ):
-        layer = tmp_path / "config" / path
-        layer.parent.mkdir(exist_ok=True, parents=True)
-        layer.write_text("{}\n", encoding="utf-8")
-    (fakebin / "git").write_text(
-        """#!/usr/bin/env bash
-case "$*" in
-    *describe*) echo 1.0.0 ;;
-    *--abbrev-ref*) echo example ;;
-    *rev-parse*) printf '%040d\\n' 1 ;;
-    *) exit 1 ;;
-esac
-""", encoding="utf-8",
-    )
-    (fakebin / "git").chmod(0o755)
+        subprocess.run(["git", *git_args], cwd=day_root, check=True)
+    (day_root / "bin").symlink_to(REPO_ROOT / "bin", target_is_directory=True)
+    (day_root / "workflow").symlink_to(REPO_ROOT / "workflow", target_is_directory=True)
+
     (fakebin / "yq").write_text(
         '#!/usr/bin/env bash\nprintf "%s\\n" "$DAY_TEST_TMPDIR"\n',
         encoding="utf-8",
@@ -192,9 +183,8 @@ DY_IS0=
     env = {
         **os.environ,
         "PATH": f"{fakebin}:{os.environ['PATH']}",
-        "DAY_ROOT": str(tmp_path),
+        "DAY_ROOT": str(day_root),
         "DAY_PROFILE": "test",
-        "DAY_BIOME": "AWSPC",
         "DAY_PROFILE_DIR": str(profile),
         "DAY_GENOME_BUILD": "hg38",
         "DAY_TEST_TMPDIR": str(fake_tmp),
@@ -203,9 +193,13 @@ DY_IS0=
     }
 
     result = subprocess.run(
-        ["bash", str(REPO_ROOT / "bin/dy_run"), "produce_failure", "--inputs-json", request,
-         "--produce-dag", "false"],
-        cwd=tmp_path,
+        [
+            "bash",
+            str(REPO_ROOT / "bin/dy_run"),
+            "--inputs-json", str(inputs), "produce_failure",
+            *DISABLE_DEFAULT_WORKFLOW_ARTIFACTS,
+        ],
+        cwd=day_root,
         env=env,
         text=True,
         capture_output=True,
@@ -213,11 +207,11 @@ DY_IS0=
     )
 
     assert result.returncode == 17
-    assert (tmp_path / "daylily.failed_run").read_text(encoding="utf-8").strip()
-    assert not (tmp_path / "daylily.successful_run").exists()
-    assert (tmp_path / "pipeline_details.md").is_file()
-    assert (tmp_path / "pipeline_workflow_planned.mmd").is_file()
-    assert (tmp_path / "pipeline_workflow_planned.pdf").is_file()
+    assert (day_root / "daylily.failed_run").read_text(encoding="utf-8").strip()
+    assert not (day_root / "daylily.successful_run").exists()
+    assert (day_root / "pipeline_details.md").is_file()
+    assert (day_root / "pipeline_workflow_planned.mmd").is_file()
+    assert (day_root / "pipeline_workflow_planned.pdf").is_file()
 
 
 def test_dyoainit_budget_and_optional_variable_contracts() -> None:

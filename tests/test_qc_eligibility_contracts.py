@@ -22,12 +22,15 @@ def test_common_declares_metadata_only_control_and_qc_helpers() -> None:
         "def qc_eligible_sample_ids(sample_ids=None):",
         "def require_qc_eligible_sample(wildcards_or_sample, tool_name):",
         "info.get(\"is_positive_control\")",
-        "info.get(\"is_negative_control\")",
+        "is_negative_control_metadata(sample_metadata(sample))",
         "info.get(\"sample_type\"",
         "QC_ELIGIBLE_SAMPLES = qc_eligible_sample_ids(SSAMPS)",
     ):
         assert expected in common
 
+    metadata = _read("daylily_omics_analysis/control_qc.py")
+    assert 'info.get("is_negative_control")' in metadata
+    assert 'info.get("sample_type")' in metadata
     assert "def qc_variant_dedupers():" in common
     assert 'if ddup != "na"' in common
 

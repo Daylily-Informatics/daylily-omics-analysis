@@ -353,6 +353,8 @@ rule produce_aiv_vcf:  # TARGET: aiv vcf
         mem_mb=config['aiv']['mem_mb'],
     threads: 4,
     priority: 48,
+    benchmark:
+        MDIR + "benchmarks/produce_aiv_vcf.bench.tsv"
     log:
         "gatheredall.aiv.log",
     conda:

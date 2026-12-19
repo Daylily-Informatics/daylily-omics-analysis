@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from analysis_fixture import write_inputs
+
 from daylily_omics_analysis.pipeline_reports import (
     RuleSummary,
     benchmark_stats,
@@ -27,7 +29,7 @@ rule align_reads:
     )
     config = tmp_path / "config"
     config.mkdir()
-    (config / "samples.tsv").write_text("sample\nHG002\nHG003\n", encoding="utf-8")
+    write_inputs(config / "controller_analysis_units_inputs.json", ["HG002", "HG003"])
     renderer = tmp_path / "mmdc"
     renderer.write_text(
         """#!/usr/bin/env bash
@@ -90,7 +92,7 @@ def test_pipeline_benchmark_stats_accepts_normalized_global_rows(tmp_path: Path)
 def test_mermaid_snapshot_does_not_cap_rule_count(tmp_path: Path) -> None:
     config = tmp_path / "config"
     config.mkdir()
-    (config / "samples.tsv").write_text("sample\nHG002\n", encoding="utf-8")
+    write_inputs(config / "controller_analysis_units_inputs.json", ["HG002"])
     output = tmp_path / "workflow.mmd"
     summaries = [
         RuleSummary(

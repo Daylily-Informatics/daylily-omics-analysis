@@ -28,7 +28,7 @@ def test_ont_fastq_manifest_rows_route_to_sentmm2ont_cram_aligner() -> None:
     assert 'CRAM_ALIGNERS.append("sentmm2ont")' in common
 
 
-def test_sentmm2ont_consumes_single_end_ont_fastq_with_map_ont() -> None:
+def test_sentmm2ont_consumes_single_end_ont_fastq_with_hybrid_ont_model() -> None:
     rule = _read("workflow/rules/sentmm2ont_align_sort.smk")
 
     assert "_is_ont_fastq_unit(row)" in rule
@@ -43,7 +43,10 @@ def test_sentmm2ont_consumes_single_end_ont_fastq_with_map_ont() -> None:
 
     for profile in ("local", "slurm"):
         cfg = _rule_config(profile)
-        assert cfg["sentmm2ont_align_sort"]["minimap2_opts"].strip() == "-ax map-ont"
+        assert cfg["sentmm2ont_align_sort"]["minimap2_opts"].strip() == (
+            "-a -Y -L -x /fsx/references/runtime_assets/cached_envs/"
+            "sentieon-genomics-202503.04/bundles/HybridIlluminaONT2.0.bundle/minimap2.model -y"
+        )
 
 
 def test_sentdont_outputs_snv_and_sv_but_marks_cnv_unsupported() -> None:

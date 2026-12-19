@@ -24,7 +24,7 @@ COMMON_FILE="workflow/rules/common.smk"
 
 FIXTURE_DIR="tests/fixtures/bclconvert"
 FIXTURE_SHEET="${FIXTURE_DIR}/SampleSheet.csv"
-FIXTURE_SAMPLES="${FIXTURE_DIR}/samples.tsv"
+FIXTURE_SAMPLES="${FIXTURE_DIR}/inputs.json"
 FIXTURE_FASTQ_LIST="${FIXTURE_DIR}/fastq_list.csv"
 FIXTURE_DEMUX="${FIXTURE_DIR}/Demultiplex_Stats.csv"
 FIXTURE_UNKNOWN="${FIXTURE_DIR}/Top_Unknown_Barcodes.csv"
@@ -52,7 +52,7 @@ test_result() {
 
 run_parser() {
   local sample_sheet="$1"
-  local samples_tsv="$2"
+  local inputs_json="$2"
   local normalized_out="$3"
   local rows_out="$4"
   local stderr_out="$5"
@@ -61,7 +61,7 @@ run_parser() {
 
   python3 "$PARSER" \
     --sample-sheet "$sample_sheet" \
-    --samples-tsv "$samples_tsv" \
+    --inputs-json "$inputs_json" \
     --normalized-out "$normalized_out" \
     --rows-out "$rows_out" \
     --runtime-version "$runtime_version" \

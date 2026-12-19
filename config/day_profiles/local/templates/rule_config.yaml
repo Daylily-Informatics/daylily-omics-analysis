@@ -1438,6 +1438,7 @@ sentdpbr:
     pop_vcf: ""
 
 sentdont:
+    keep_tmp_dirs: false
     threads: 7
     use_threads: 7
     hg38_sentdont_chrms: "20"

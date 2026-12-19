@@ -1319,6 +1319,7 @@ sentdpb:
   max_mem: 140G
   igz: '  igzip -cd -T 32 '
 sentdont:
+  keep_tmp_dirs: false
   threads: 128
   use_threads: 128
   hg38_sentdont_chrms: 1-25

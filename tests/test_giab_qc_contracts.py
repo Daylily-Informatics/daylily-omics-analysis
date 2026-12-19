@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import importlib.util
 import sys
+import re
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -67,7 +68,7 @@ def _load_synthetic_contam_module() -> ModuleType:
 
 def test_giab7_ilmn_5x_manifest_fixture_contract() -> None:
     module = _load_module(
-        REPO_ROOT / "scripts" / "generate_giab7_ilmn5x_manifests.py",
+        REPO_ROOT / "tests" / "fixtures" / "giab7_ilmn_5x" / "generate_historical_rows.py",
         "giab7_manifest_under_test",
     )
     fixture_dir = REPO_ROOT / "tests" / "fixtures" / "giab7_ilmn_5x"
@@ -137,30 +138,70 @@ def test_peddy_rule_hard_fails_and_does_not_unconditionally_mark_done() -> None:
     )
 
 
-def test_peddy_defaults_invalid_sample_sex_to_male_and_logs_assumption() -> None:
-    text = (REPO_ROOT / "workflow" / "rules" / "peddy.smk").read_text(encoding="utf-8")
-
+def test_peddy_ped_requires_the_validated_specimen_sex() -> None:
+    text = (REPO_ROOT / "workflow/rules/peddy.smk").read_text(encoding="utf-8")
+    assert 'require_qc_eligible_sample(wildcards, "Peddy")' in text
     assert 'sample_sex_for_required_tool(wildcards, "Peddy")' in text
-    assert "ped_sex = 0" not in text
-    assert "ped_sex = 1" in text
+    assert 'if bio_sex == "female":' in text
     assert "ped_sex = 2" in text
-    assert "sample_sex_assumption_log(" in text
-    assert 'printf \'%s\' {params.sex_assumption_log:q} >> "{log}"' in text
+    assert "ped_sex = 1" in text
+    assert "ped_sex = 0" not in text
+    assert "reported_sex_normalized" not in text
 
 
-def test_required_sample_sex_helper_preserves_raw_value_and_defaults_to_male() -> None:
+def test_reported_sex_normalization_is_exact_and_has_no_tool_default() -> None:
     common = (REPO_ROOT / "workflow" / "rules" / "common.smk").read_text(
         encoding="utf-8"
     )
 
     assert 'sample_info[samp_id]["biological_sex_raw"] = raw_bsex' in common
+    assert 'sample_info[samp_id]["reported_sex_raw"] = raw_bsex' in common
+    assert 'sample_info[samp_id]["reported_sex_status"] = reported_sex_status' in common
+    assert '"m": "male"' in common
+    assert '"f": "female"' in common
+    missing_tokens = common.split("REPORTED_SEX_MISSING_TOKENS = {", 1)[1].split(
+        "}", 1
+    )[0]
+    assert set(re.findall(r'"([^"]*)"', missing_tokens)) == {
+        "",
+        "na",
+        "n/a",
+        "none",
+        "null",
+        "unknown",
+        "unk",
+        "0",
+    }
+    assert '.startswith("m")' not in common
+    assert '.startswith("f")' not in common
     assert "def sample_sex_for_required_tool(" in common
-    assert "def sample_sex_assumption_log(" in common
-    assert 'return "male"' in common
-    assert "Assuming male" in common
+    assert 'sex = info["reported_sex_normalized"]' in common
+    assert 'VALID_REQUIRED_SAMPLE_SEXES = {"male", "female"}' in common
+    assert "if sex not in VALID_REQUIRED_SAMPLE_SEXES:" in common
+    assert "requires an explicit male or female BIOLOGICAL_SEX" in common
+    assert "def sample_sex_assumption_log(" not in common
+    assert 'return sample_sex_for_required_tool(wildcards, "Sentieon")' in common
+    assert "Assuming male" not in common
+    assert "N_X / N_Y" not in common
+    specimen_schema = yaml.safe_load(
+        (REPO_ROOT / "workflow/schemas/specimens.schema.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
+    sample_schema = yaml.safe_load(
+        (REPO_ROOT / "workflow/schemas/samples.schema.yaml").read_text(encoding="utf-8")
+    )
+    library_schema = yaml.safe_load(
+        (REPO_ROOT / "workflow/schemas/libraries.schema.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert {"BIOLOGICAL_SEX", "N_X", "N_Y"} <= set(specimen_schema["properties"])
+    assert not ({"BIOLOGICAL_SEX", "N_X", "N_Y"} & set(sample_schema["properties"]))
+    assert not ({"BIOLOGICAL_SEX", "N_X", "N_Y"} & set(library_schema["properties"]))
 
 
-def test_octopus_invalid_sample_sex_uses_shared_male_default() -> None:
+def test_octopus_uses_shared_explicit_sex_validation() -> None:
     text = (REPO_ROOT / "workflow" / "rules" / "octopus.smk").read_text(
         encoding="utf-8"
     )
@@ -232,33 +273,47 @@ def test_gatk_contam_env_includes_cram_compat_tools() -> None:
 
 
 def test_gatk_contam_rule_sets_heap_and_dense_interval_mode() -> None:
-    text = (REPO_ROOT / "workflow" / "rules" / "gatk_contam.smk").read_text(
+    gatk_text = (REPO_ROOT / "workflow" / "rules" / "gatk_contam.smk").read_text(
         encoding="utf-8"
     )
+    site_mix_text = (
+        REPO_ROOT / "workflow" / "rules" / "site_mix_contam.smk"
+    ).read_text(encoding="utf-8")
 
-    assert 'mem_mb = config["gatk_contam"].get("mem_mb", 80000)' in text
-    assert 'java_heap_mb = config["gatk_contam"].get("java_heap_mb", 64000)' in text
-    assert 'exclusive = config["gatk_contam"].get("exclusive", "--exclusive")' in text
-    assert '--java-options "-Xmx{params.java_heap_mb}m' in text
-    assert "--interval-merging-rule OVERLAPPING_ONLY" in text
-    assert "--disable-bam-index-caching" in text
+    assert 'mem_mb = config["gatk_contam"].get("mem_mb", 80000)' in gatk_text
+    assert (
+        'java_heap_mb = config["gatk_contam"].get("java_heap_mb", 64000)' in gatk_text
+    )
+    assert 'exclusive = config["gatk_contam"].get("exclusive", "--exclusive")' in gatk_text
+    assert '--java-options "-Xmx{params.java_heap_mb}m' in gatk_text
+    assert "CalculateContamination" in gatk_text
+    assert "GetPileupSummaries" in gatk_text
+    assert "--interval-merging-rule OVERLAPPING_ONLY" in gatk_text
+    assert "--disable-bam-index-caching" in gatk_text
+    assert "rules.legacy_cram_compat_bam.output.bam" in gatk_text
+    assert "rules.legacy_cram_compat_bam.output.bai" in gatk_text
+    assert "-I {input.bam}" in gatk_text
+    assert "GetPileupSummaries" not in site_mix_text
+    pileups = "alignqc/contam/gatk/{sample}.{alnr}.{ddup}.pileups.table"
+    assert pileups in gatk_text and pileups in site_mix_text
 
     expected_exclusive = {
-        "config/day_profiles/slurm/templates/rule_config.yaml": 'exclusive: "--exclusive"',
-        "config/day_profiles/local/templates/rule_config.yaml": 'exclusive: ""',
+        "config/day_profiles/slurm/templates/rule_config.yaml": "",
+        "config/day_profiles/local/templates/rule_config.yaml": "",
     }
     for config_path, exclusive in expected_exclusive.items():
-        config_text = (REPO_ROOT / config_path).read_text(encoding="utf-8")
-        gatk_config = config_text[config_text.index("gatk_contam:") :]
-        assert "mem_mb: 80000" in gatk_config[:240]
-        assert "java_heap_mb: 64000" in gatk_config[:240]
-        assert exclusive in gatk_config[:240]
+        gatk_config = yaml.safe_load(
+            (REPO_ROOT / config_path).read_text(encoding="utf-8")
+        )["gatk_contam"]
+        assert gatk_config["mem_mb"] == 80000
+        assert gatk_config["java_heap_mb"] == 64000
+        assert gatk_config["exclusive"] == exclusive
 
 
-def test_gatk_contam_uses_sparse_chr_prefixed_af_sites() -> None:
+def test_gatk_contam_uses_dense_one_million_site_panel() -> None:
     expected = (
         "/fsx/references/genomic_data/organism_annotations/H_sapiens/hg38/snp_vcfs/"
-        "snp_subset_1M/filtered_vcfs/merged.500perchr.nosamp.sort.vcf.gz"
+        "snp_subset_1M/1M_snps.chrprefix.sites_only.sorted.vcf.gz"
     )
 
     for config_path in (
@@ -268,6 +323,7 @@ def test_gatk_contam_uses_sparse_chr_prefixed_af_sites() -> None:
         config_text = (REPO_ROOT / config_path).read_text(encoding="utf-8")
         gatk_config = config_text[config_text.index("    gatk:") :]
         assert f"af_sites: {expected}" in gatk_config[:800]
+        assert "merged.500perchr.nosamp.sort.vcf.gz" not in gatk_config[:800]
         assert "af-only-gnomad.hg38.vcf.gz" not in gatk_config[:800]
 
 
@@ -327,7 +383,7 @@ def test_verifybamid2_panel_config_and_resources_are_declared() -> None:
     profile_expectations = {
         "config/day_profiles/local/templates/rule_config.yaml": {
             "100k_threads": 8,
-            "100k_mem_mb": 16000,
+            "100k_mem_mb": 50000,
             "100k_svd_prefix": VERIFYBAMID2_HG38_100K_SVD_PREFIX,
         },
         "config/day_profiles/slurm/templates/rule_config.yaml": {
@@ -343,14 +399,14 @@ def test_verifybamid2_panel_config_and_resources_are_declared() -> None:
         assert profile["verifybamid2_panels"] == []
         assert profile["verifybamid2_panel_svd_prefixes"] == {}
         assert vb2["default_panel"] == "100k"
-        assert vb2["active_panels"] == ["100k"]
+        assert vb2["active_panels"] == []
+        assert 'include: "rules/verifybamid2_contam.smk"' not in (REPO_ROOT / "workflow/Snakefile").read_text().splitlines()
         assert set(vb2["panels"]) == {"1k", "100k", "1m"}
         assert vb2["panels"]["1k"]["snp_count"] == 1000
         assert vb2["panels"]["100k"]["threads"] == expected["100k_threads"]
         assert vb2["panels"]["100k"]["mem_mb"] == expected["100k_mem_mb"]
         assert (
-            vb2["panels"]["100k"]["svd_prefix"]["name"]
-            == expected["100k_svd_prefix"]
+            vb2["panels"]["100k"]["svd_prefix"]["name"] == expected["100k_svd_prefix"]
         )
 
 
@@ -361,7 +417,9 @@ def test_site_mix_contam_rule_is_target_genotype_free() -> None:
 
     assert "genotype_free_contam_estimator.py" in rule_text
     assert "day_stage_sample_id(sample, aligner, deduper)" in rule_text
+    assert "rule site_mix_contam:" in rule_text
     assert "alignqc/contam/gatk/{sample}.{alnr}.{ddup}.pileups.table" in rule_text
+    assert "GetPileupSummaries" not in rule_text
     assert "--counts-tsv {input.pileups}" in rule_text
     assert "--bam {input.cram}" not in rule_text
     assert "--sites-vcf {input.sites_vcf}" not in rule_text
@@ -370,16 +428,24 @@ def test_site_mix_contam_rule_is_target_genotype_free() -> None:
     assert "truth" not in rule_text.lower()
     assert "expected" not in rule_text.lower()
     assert "candidate_manifest" in rule_text
+    assert 'config["supporting_files"]["files"]["gatk"]["af_sites"]' in (REPO_ROOT / "workflow/rules/gatk_contam.smk").read_text()
 
     for config_path in (
         "config/day_profiles/slurm/templates/rule_config.yaml",
+        "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
         "config/day_profiles/local/templates/rule_config.yaml",
     ):
-        config_text = (REPO_ROOT / config_path).read_text(encoding="utf-8")
-        section = config_text[config_text.index("site_mix_contam:") :]
-        assert 'candidate_manifest: ""' in section[:800]
-        assert "sites_vcf:" in section[:800]
-        assert "pileup_region_size: 25000000" in section[:800]
+        site_mix_config = yaml.safe_load(
+            (REPO_ROOT / config_path).read_text(encoding="utf-8")
+        )["site_mix_contam"]
+        assert site_mix_config["candidate_manifest"] == ""
+        assert "sites_vcf" not in site_mix_config
+        assert site_mix_config["min_depth"] == 3
+        assert site_mix_config["max_depth"] == 250
+        assert site_mix_config["min_sites"] == 100
+        assert site_mix_config["max_contamination"] == 0.5
+        assert site_mix_config["grid_step"] == 0.0005
+        assert site_mix_config["pileup_region_size"] == 25000000
 
 
 def test_synthetic_contamination_manifest_levels_and_count_calculations(tmp_path: Path) -> None:

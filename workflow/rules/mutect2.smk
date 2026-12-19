@@ -293,6 +293,8 @@ rule produce_mutect2_vcf:  # TARGET : Produce Mutect2 VCFs
         "gatheredall.mutect2",
     threads: 4
     priority: 48
+    benchmark:
+        MDIR + "benchmarks/produce_mutect2_vcf.bench.tsv"
     log:
         "gatheredall.mutect2.log",
     conda:

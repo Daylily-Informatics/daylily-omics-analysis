@@ -75,7 +75,7 @@ def test_illumina_run_qc_contract_uses_explicit_inputs_and_metric_subset() -> No
     illumina_rules = rules[: rules.index("rule produce_illumina_run_qc_and_bclconvert:")]
 
     for required in (
-        "config/runs.tsv is required for Illumina run QC",
+        "A controller JSON runs record is required for Illumina run QC",
         "SOURCE_S3_URI is required for Illumina run QC S3 mode",
         "PROFILE is required for Illumina run QC S3 mode",
         "PROFILE must not be default for Illumina run QC S3 mode",
@@ -125,7 +125,7 @@ def test_ont_mounted_run_qc_and_demux_contracts_use_rule_env_tools() -> None:
     env = _read("workflow/envs/run_qc_reports_v0.1.yaml")
 
     for required in (
-        "config/runs.tsv with PLATFORM=ONT and RUN_DIR is required for mounted ONT run QC",
+        "A controller JSON runs record with PLATFORM=ONT and RUN_DIR is required for mounted ONT run QC",
         "No sequencing_summary*.txt files found",
         "No demux FASTQ groups found",
         "pycoQC",
@@ -163,7 +163,7 @@ def test_ultima_mounted_run_qc_and_demux_contracts_use_fastqc_tools() -> None:
         'RUNQC_UG_ROOT = _runqc_root(RUNQC_UG_CONTEXT, "ultima")',
         'RUNQC_UG_RUN_DIR = _runqc_mounted_run_dir(',
         'RUNQC_UG_TARGET_INPUTS.append(RUNQC_UG_DEMUX_MULTIQC_HTML)',
-        "config/runs.tsv with PLATFORM=ULTIMA and RUN_DIR is required for Ultima demux FASTQ QC",
+        "A controller JSON runs record with PLATFORM=ULTIMA and RUN_DIR is required for Ultima demux FASTQ QC",
         "No demux FASTQ groups found",
         "Duplicate Ultima demux FASTQ sample identifier",
         "Could not derive Ultima demux FASTQ sample identifier",

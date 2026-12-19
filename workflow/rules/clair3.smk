@@ -328,6 +328,8 @@ rule produce_clair3_vcf:  # DEPRECATED TARGET: use produce_clair3_snv_vcf
         "gatheredall.clair3",
     threads: 4
     priority: 48
+    benchmark:
+        MDIR + "benchmarks/produce_clair3_vcf.bench.tsv"
     log:
         "gatheredall.clair3.log",
     conda:

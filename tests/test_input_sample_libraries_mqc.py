@@ -103,11 +103,12 @@ def test_input_sample_libraries_mqc_joins_samples_and_units_with_comments(
     ]
 
 
-def test_comment_is_declared_optional_in_sample_and_unit_schemas() -> None:
-    for path in (
-        REPO_ROOT / "workflow/schemas/samples.schema.yaml",
-        REPO_ROOT / "workflow/schemas/units.schema.yaml",
+def test_grain_specific_comments_are_declared_optional() -> None:
+    for path, column in (
+        (REPO_ROOT / "workflow/schemas/specimens.schema.yaml", "SPECIMEN_COMMENT"),
+        (REPO_ROOT / "workflow/schemas/samples.schema.yaml", "SAMPLE_COMMENT"),
+        (REPO_ROOT / "workflow/schemas/libraries.schema.yaml", "LIBRARY_COMMENT"),
     ):
         schema = yaml.safe_load(path.read_text(encoding="utf-8"))
-        assert schema["properties"]["COMMENT"]["type"] == "string"
-        assert "COMMENT" not in schema["required"]
+        assert schema["properties"][column]["type"] == "string"
+        assert column not in schema["required"]

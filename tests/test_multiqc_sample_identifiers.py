@@ -5,6 +5,7 @@ import gzip
 import importlib.util
 import json
 import sys
+import yaml
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -922,25 +923,34 @@ def test_rtg_vcfeval_requests_explicit_memory() -> None:
     assert 'mem_mb=config["rtg_vcfeval"].get("parse_mem_mb", 16000)' in concordance
 
 
-def test_manta_converts_cram_to_bam_before_calling() -> None:
+def test_manta_and_gatk_share_compat_bam_and_site_mix_uses_gatk_table() -> None:
     manta_rule = _read("workflow/rules/manta.smk")
     gatk_rule = _read("workflow/rules/gatk_contam.smk")
+    site_mix_rule = _read("workflow/rules/site_mix_contam.smk")
     compat_rule = _read("workflow/rules/legacy_cram_compat_bam.smk")
     snakefile = _read("workflow/Snakefile")
-    slurm_config = _read("config/day_profiles/slurm/templates/rule_config.yaml")
+    slurm_config = yaml.safe_load(_read("config/day_profiles/slurm/templates/rule_config.yaml"))
 
     assert 'include: "rules/legacy_cram_compat_bam.smk"' in snakefile
     assert "bam=temp(" in compat_rule
     assert "bai=temp(" in compat_rule
     assert "samtools view" in compat_rule
     assert "samtools index" in compat_rule
+    assert "-o {output.bam} {input.cram}" in compat_rule
+    assert "{output.bam} {output.bai}" in compat_rule
+    assert "samtools quickcheck {output.bam}" in compat_rule
     assert "bam=rules.legacy_cram_compat_bam.output.bam" in manta_rule
-    assert "bam = rules.legacy_cram_compat_bam.output.bam" in gatk_rule
-    assert "gatk_cram_compat.sh" not in gatk_rule
+    assert "rules.legacy_cram_compat_bam.output.bam" in gatk_rule
+    assert "rules.legacy_cram_compat_bam.output.bai" in gatk_rule
+    assert "CalculateContamination" in gatk_rule
+    assert "--counts-tsv {input.pileups}" in site_mix_rule
+    assert "alignqc/contam/gatk/" in site_mix_rule
     assert "configManta.py --bam {input.bam}" in manta_rule
     assert 'mem_mb=config["manta"].get("mem_mb", 128000)' in manta_rule
-    assert "manta:\n    threads: 128\n    mem_mb: 128000" in slurm_config
-    assert "legacy_cram_compat_bam:\n    threads: 32\n    mem_mb: 64000" in slurm_config
+    assert slurm_config["manta"]["threads"] == 128
+    assert slurm_config["manta"]["mem_mb"] == 128000
+    assert slurm_config["legacy_cram_compat_bam"]["threads"] == 32
+    assert slurm_config["legacy_cram_compat_bam"]["mem_mb"] == 64000
 
 
 def test_native_multiqc_modules_are_enabled_and_stage_cleaned() -> None:

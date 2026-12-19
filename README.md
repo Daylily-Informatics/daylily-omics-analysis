@@ -22,6 +22,14 @@ Follow the [controller input guide](docs/ops/controller_analysis_units_inputs.md
 - The [environment](config/day/day.yaml) pins the workflow engine. Configure licensed tools through an operator-owned copy of the [site configuration template](config/daylily_cli_global.yaml).
 - The [MultiQC environment](workflow/envs/multiqc_v0.2.yaml) and [run QC environment](workflow/envs/run_qc_reports_v0.1.yaml) select the public reporting release. This tree uses the standard template. Private builds, site-specific packaging, operational records and run exports are excluded.
 
+## Reference configuration
+
+The included reports use operator-provided reference data. The HG002 concordance profiles name two input documents, `hg002_smvar_v5q_v1.json` and `hg002_regions_v1.json`. Supply your own definitions in the analysis clone before selecting those comparisons. The [concordance module](daylily_omics_analysis/concordance_regions.py) defines the required region, reference build and truth paths. Ganon2 also requires an operator-supplied bundle and its matching manifest. This repository does not distribute those site-specific inputs.
+
+## Migrating an existing cluster
+
+Use `dyec` in place of the old `daylily-ec` command. Keep runtime assets and reference annotations under `/fsx/references`. Replace the former `samples.tsv` and `units.tsv` controller inputs with one [analysis request](docs/ops/controller_analysis_units_inputs.md). The tool inventory in [`docs/catalog_of_tools.md`](docs/catalog_of_tools.md) distinguishes active rules from historical integrations.
+
 ## Source and license
 
 [Source repository](https://github.com/Daylily-Informatics/daylily-omics-analysis) · [License](LICENSE) · [Command line guide](docs/ops/dycli.md)

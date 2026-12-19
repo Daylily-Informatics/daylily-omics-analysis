@@ -69,12 +69,13 @@ def test_empty_segdup_configuration_disables_every_gene() -> None:
 
 
 def test_optional_components_follow_authoritative_per_au_order() -> None:
+    assessment_id = "assessment-v1-" + "a" * 64
     configured = (
         "rtg_vcfeval",
-        "truvari:sniffles2",
-        "truvari:longreadsv",
-        "truvari:tiddit",
-        "truvari:tagged_trussv",
+        f"truvari:sniffles2:{assessment_id}",
+        f"truvari:longreadsv:{assessment_id}",
+        f"truvari:tiddit:{assessment_id}",
+        f"truvari:tagged_trussv:{assessment_id}",
         "vcf_statistics",
         "ganon2_sr",
         "ganon2_lr",
@@ -91,3 +92,13 @@ def test_optional_components_follow_authoritative_per_au_order() -> None:
     assert not any(
         row["component_id"] in configured for row in payload["not_configured"]
     )
+
+
+def test_truvari_needs_assessment_identity() -> None:
+    with pytest.raises(expectations.Hiomr2ComponentExpectationError, match="assessment IDs"):
+        expectations.build_expectations(
+            analysis_unit_uid="AU1",
+            sample_id="S1",
+            configured_segdup_genes=[],
+            configured_optional_component_ids=["truvari:sniffles2"],
+        )

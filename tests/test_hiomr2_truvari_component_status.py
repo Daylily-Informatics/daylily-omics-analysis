@@ -12,6 +12,7 @@ def test_success_receipt_authorizes_complete_nonvcf_benchmark_evidence(
 ) -> None:
     root = tmp_path / "query" / STRICT.name
     provenance = {
+        "assessment": {"assessment_id": "assessment-v1-" + "a" * 64},
         "profile": STRICT.name, "parameters": STRICT.parameters(),
         "runtime_versions": {"truvari": "Truvari v5.4.0", "bcftools": "bcftools 1.23.1", "python": "3.11.15"},
     }
