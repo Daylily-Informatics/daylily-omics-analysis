@@ -5,6 +5,7 @@ import gzip
 import importlib.util
 import json
 import sys
+import yaml
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -922,25 +923,34 @@ def test_rtg_vcfeval_requests_explicit_memory() -> None:
     assert 'mem_mb=config["rtg_vcfeval"].get("parse_mem_mb", 16000)' in concordance
 
 
-def test_manta_converts_cram_to_bam_before_calling() -> None:
+def test_manta_and_gatk_share_compat_bam_and_site_mix_uses_gatk_table() -> None:
     manta_rule = _read("workflow/rules/manta.smk")
     gatk_rule = _read("workflow/rules/gatk_contam.smk")
+    site_mix_rule = _read("workflow/rules/site_mix_contam.smk")
     compat_rule = _read("workflow/rules/legacy_cram_compat_bam.smk")
     snakefile = _read("workflow/Snakefile")
-    slurm_config = _read("config/day_profiles/slurm/templates/rule_config.yaml")
+    slurm_config = yaml.safe_load(_read("config/day_profiles/slurm/templates/rule_config.yaml"))
 
     assert 'include: "rules/legacy_cram_compat_bam.smk"' in snakefile
     assert "bam=temp(" in compat_rule
     assert "bai=temp(" in compat_rule
     assert "samtools view" in compat_rule
     assert "samtools index" in compat_rule
+    assert "-o {output.bam} {input.cram}" in compat_rule
+    assert "{output.bam} {output.bai}" in compat_rule
+    assert "samtools quickcheck {output.bam}" in compat_rule
     assert "bam=rules.legacy_cram_compat_bam.output.bam" in manta_rule
-    assert "bam = rules.legacy_cram_compat_bam.output.bam" in gatk_rule
-    assert "gatk_cram_compat.sh" not in gatk_rule
+    assert "rules.legacy_cram_compat_bam.output.bam" in gatk_rule
+    assert "rules.legacy_cram_compat_bam.output.bai" in gatk_rule
+    assert "CalculateContamination" in gatk_rule
+    assert "--counts-tsv {input.pileups}" in site_mix_rule
+    assert "alignqc/contam/gatk/" in site_mix_rule
     assert "configManta.py --bam {input.bam}" in manta_rule
     assert 'mem_mb=config["manta"].get("mem_mb", 128000)' in manta_rule
-    assert "manta:\n    threads: 128\n    mem_mb: 128000" in slurm_config
-    assert "legacy_cram_compat_bam:\n    threads: 32\n    mem_mb: 64000" in slurm_config
+    assert slurm_config["manta"]["threads"] == 128
+    assert slurm_config["manta"]["mem_mb"] == 128000
+    assert slurm_config["legacy_cram_compat_bam"]["threads"] == 32
+    assert slurm_config["legacy_cram_compat_bam"]["mem_mb"] == 64000
 
 
 def test_native_multiqc_modules_are_enabled_and_stage_cleaned() -> None:
@@ -980,33 +990,33 @@ def test_native_multiqc_modules_are_enabled_and_stage_cleaned() -> None:
 
 
 def test_profile_uses_seeded_writable_conda_and_container_cache_prefixes() -> None:
-    day_run = _read("bin/day_run")
+    day_run = _read("bin/dy_run")
 
     assert 'source "$profile_env_script"' in day_run
     assert "Profile environment script failed before Snakemake launch" in day_run
 
-    for profile in ("local", "slurm"):
+    for profile in ("local", "slurm", "slurm_rhel"):
+        namespace = "HOSTNAME" if profile == "local" else "CLUSTER_CACHE_NAMESPACE_REGSUB"
         config = _read(f"config/day_profiles/{profile}/templates/config.yaml")
         profile_env = _read(f"config/day_profiles/{profile}/templates/profile_env.bash")
 
         assert "-B /dev/shm:/dev/shm" in config
         assert (
-            'conda-prefix: "/fsx/resources/environments/conda/USER_REGSUB/HOSTNAME"'
+            f'conda-prefix: "/fsx/resources/environments/conda/USER_REGSUB/{namespace}"'
             in config
         )
         assert (
-            'singularity-prefix: "/fsx/resources/environments/containers/USER_REGSUB/HOSTNAME"'
+            f'singularity-prefix: "/fsx/resources/environments/containers/USER_REGSUB/{namespace}"'
             in config
         )
-        assert 'export APPTAINER_TMPDIR="/fsx/scratch/dayoa_apptainer_tmp/${dayoa_user}"' in profile_env
+        assert 'export APPTAINER_TMPDIR="/tmp/dayoa_apptainer_tmp/${dayoa_user}/${dayoa_host}"' in profile_env
         assert 'export SINGULARITY_TMPDIR="${APPTAINER_TMPDIR}"' in profile_env
         assert (
-            'export APPTAINER_CACHEDIR="/fsx/tmp/apptainer_cache/${dayoa_user}/${dayoa_host}"'
+            'export APPTAINER_CACHEDIR="/tmp/dayoa_apptainer_cache/${dayoa_user}/${dayoa_host}"'
             in profile_env
         )
         assert 'export SINGULARITY_CACHEDIR="${APPTAINER_CACHEDIR}"' in profile_env
         assert 'mkdir -p "${APPTAINER_TMPDIR}" "${APPTAINER_CACHEDIR}" || return 1' in profile_env
         assert "/fsx/references/runtime_assets/cached_envs/containers" not in config
         assert "/fsx/resources/environments" not in profile_env
-        assert 'if [[ "${DAYOA_OPENAI_TOKEN_FILE_ENABLE:-}" == "1" ]]; then' in profile_env
-        assert 'source "${DAY_ROOT}/bin/day_openai_env.bash" || return 1' in profile_env
+        assert "day_openai_env.bash" not in profile_env

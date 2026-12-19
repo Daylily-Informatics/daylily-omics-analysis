@@ -294,6 +294,8 @@ rule produce_lofreq2_vcf:  # DEPRECATED TARGET: use produce_lfq2_snv_vcf
         "gatheredall.lfq2",
     threads: 4
     priority: 48
+    benchmark:
+        MDIR + "benchmarks/produce_lofreq2_vcf.bench.tsv"
     log:
         "gatheredall.lfq2.log",
     conda:

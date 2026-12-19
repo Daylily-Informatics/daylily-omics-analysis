@@ -39,7 +39,7 @@ _dyb() {
 }
 
 
-# Completion function for day-run
+# Completion function for dy-r
 _dyr() {
     if [[ "${COMP_WORDS[$COMP_CWORD]}" == "" || "${COMP_WORDS[$COMP_CWORD]:0:1}" != "-" ]]; then
         local targets
@@ -51,7 +51,7 @@ _dyr() {
 
         local options
         options=$(snakemake --help | grep -E '^  --' | awk '{print $1}' | tr -d ',')
-        options+=" --keep-temp --version"  # replace --keep-temp with --notemp because this is not a snakemake native flag
+        options+=" --keep-temp --version --skip-concurrent-safeguard"  # replace --keep-temp with --notemp because this is not a snakemake native flag
         COMPREPLY+=($(compgen -W "$options" -- "${COMP_WORDS[$COMP_CWORD]}"))
         
         local options
@@ -78,7 +78,7 @@ _dym() {
 complete -F _dya day-activate dy-a day_activate
 complete -F _dyb day-build day_build dy-b
 complete -F _dyd day-deactivate day_deactivate dy-d
-complete -F _dyr day-run dy-r
+complete -F _dyr dy-r
 complete -F _dym day-monitor dy-m
 complete -F _scc day-script-cmds
 complete -F _dyg gay-set-genome-build dy-g

@@ -1,0 +1,9 @@
+SAMPLEID	SAMPLESOURCE	SAMPLECLASS	BIOLOGICAL_SEX	CONCORDANCE_CONTROL_PATH	IS_POSITIVE_CONTROL	IS_NEGATIVE_CONTROL	SAMPLE_TYPE	TUM_NRM_SAMPLEID_MATCH	EXTERNAL_SAMPLE_ID	N_X	N_Y	TRUTH_DATA_DIR
+Demo_Library_1	blood	research	unknown	na	false	false	blood	na	Demo_Library_1	na	na	na
+Demo_Library_2	blood	research	unknown	na	false	false	blood	na	Demo_Library_2	na	na	na
+Demo_Library_3	blood	research	unknown	na	false	false	blood	na	Demo_Library_3	na	na	na
+Demo_Library_4	blood	research	unknown	na	false	false	blood	na	Demo_Library_4	na	na	na
+Demo_Library_5	blood	research	unknown	na	false	false	blood	na	Demo_Library_5	na	na	na
+Demo_Library_6	blood	research	unknown	na	false	false	blood	na	Demo_Library_6	na	na	na
+Demo_Library_7	blood	research	unknown	na	false	false	blood	na	Demo_Library_7	na	na	na
+Demo_Library_8	blood	research	unknown	na	false	false	blood	na	Demo_Library_8	na	na	na

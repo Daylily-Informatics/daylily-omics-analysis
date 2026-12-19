@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Test suite for Daylily CLI commands
-# Tests: day-activate, day-run, day-monitor, day-set-genome-build, day-deactivate
+# Tests: day-activate, dy-r, day-monitor, day-set-genome-build, day-deactivate
 
 set -u
 
@@ -139,19 +139,19 @@ test_day_activate_exists() {
   test_result "day-activate exists" $?
 }
 
-# Test 10: day-run script exists and is executable
+# Test 10: dy-r script exists and is executable
 test_day_run_exists() {
-  [[ -x bin/day_run ]]
-  test_result "day-run exists and is executable" $?
+  [[ -x bin/dy_run ]]
+  test_result "dy-r exists and is executable" $?
 }
 
-# Test 11: day-run reports package version without requiring activation
+# Test 11: dy-r reports package version without requiring activation
 test_day_run_version() {
   local expected
   local exit_code
 
   expected=$(python -c 'from importlib.metadata import version; print("daylily-omics-analysis " + version("daylily-omics-analysis"))')
-  bin/day_run --version > /tmp/test_day_run_version.txt 2>&1
+  bin/dy_run --version > /tmp/test_day_run_version.txt 2>&1
   exit_code=$?
 
   if [[ $exit_code -eq 0 ]] && grep -qx "$expected" /tmp/test_day_run_version.txt; then
@@ -160,7 +160,7 @@ test_day_run_version() {
     exit_code=1
   fi
 
-  test_result "day-run --version" $exit_code
+  test_result "dy-r --version" $exit_code
 }
 
 # Test 12: day-set-genome-build script exists (sourced, not executed)
@@ -199,70 +199,89 @@ test_tabcomp_monitor_registration() {
   test_result "tabcomp.bash registers monitor completion" $?
 }
 
-# Test 18: tabcomp.bash includes day-run --version completion
+# Test 18: tabcomp.bash includes dy-r --version completion
 test_tabcomp_day_run_version_completion() {
   grep -q -- '--version' bin/tabcomp.bash
-  test_result "tabcomp.bash completes day-run --version" $?
+  test_result "tabcomp.bash completes dy-r --version" $?
 }
 
-# Test 19: day-monitor script is valid bash
+# Test 19: tabcomp.bash includes the concurrent-controller safeguard bypass
+test_tabcomp_day_run_concurrent_safeguard_completion() {
+  grep -q -- '--skip-concurrent-safeguard' bin/tabcomp.bash
+  test_result "tabcomp.bash completes dy-r concurrent-controller safeguard bypass" $?
+}
+
+# Test 20: day-monitor script is valid bash
 test_day_monitor_bash_syntax() {
   bash -n bin/day_monitor 2>&1
   test_result "day-monitor has valid bash syntax" $?
 }
 
-# Test 20: day-activate script is valid bash
+# Test 21: day-activate script is valid bash
 test_day_activate_bash_syntax() {
   bash -n bin/day_activate 2>&1
   test_result "day-activate has valid bash syntax" $?
 }
 
-# Test 21: day-run script is valid bash
+# Test 22: dy-r script is valid bash
 test_day_run_bash_syntax() {
-  bash -n bin/day_run 2>&1
-  test_result "day-run has valid bash syntax" $?
+  bash -n bin/dy_run 2>&1
+  test_result "dy-r has valid bash syntax" $?
 }
 
-# Test 22: AGENTS.md documents monitor command
+# Test 23: AGENTS.md documents monitor command
 test_agents_md_monitor_docs() {
   grep -q "Log Locations for SLURM-based Workflows" AGENTS.md
   test_result "AGENTS.md documents SLURM log locations" $?
 }
 
-# Test 23: AGENTS.md documents SSM-only headnode access
+# Test 24: AGENTS.md documents SSM-only headnode access
 test_agents_md_ssm_docs() {
   grep -q "SSM is the only supported access model" AGENTS.md &&
     grep -q "Do not use direct SSH" AGENTS.md
   test_result "AGENTS.md documents SSM-only headnode access" $?
 }
 
-# Test 24: dycli.md documents monitor command
+# Test 25: dycli.md documents monitor command
 test_dycli_md_monitor_docs() {
   grep -q "day-monitor" docs/ops/dycli.md
   test_result "dycli.md documents day-monitor command" $?
 }
 
-# Test 25: dycli.md documents day-run --version
+# Test 26: dycli.md documents dy-r --version
 test_dycli_md_version_docs() {
   grep -q -- '--version' docs/ops/dycli.md
-  test_result "dycli.md documents day-run --version" $?
+  test_result "dycli.md documents dy-r --version" $?
 }
 
-# Test 26: day-activate reinitializes the sourced dyoainit environment
+# Test 27: dycli.md links the concurrent-controller safeguard reference
+test_dycli_md_concurrent_safeguard_docs() {
+  grep -q -- '--skip-concurrent-safeguard' docs/ops/dycli.md &&
+    grep -q 'dyr_concurrent_safeguard.md' docs/ops/dycli.md &&
+    grep -q '0--5 second launch delay' docs/ops/dycli.md
+  test_result "dycli.md documents concurrent-controller safeguard" $?
+}
+
+
+
+# Test 29: day-activate reinitializes the sourced dyoainit environment
 test_day_activate_reinitializes_dyoainit() {
-  grep -q 'source ./dyoainit --project "$DP" --skip-project-check' bin/day_activate &&
-    ! grep -q 'dyoainit --project $DP --deactivate' bin/day_activate
+  grep -q 'source ./dyoainit "${dayoa_init_args\[@\]}"' bin/day_activate &&
+    grep -q -- '--cluster-budget-name' bin/day_activate &&
+    grep -q -- '--cost-center' bin/day_activate &&
+    ! grep -q -- '--skip-project-check' bin/day_activate
   test_result "day-activate reinitializes dyoainit instead of deactivating it" $?
 }
 
-# Test 27: day-activate uses an explicit DAY_PROJECT default when missing
-test_day_activate_defaults_missing_day_project_to_global() {
-  grep -q 'DP="${DAY_PROJECT:-global}"' bin/day_activate &&
-    ! grep -q 'DAY_PROJECT is not set' bin/day_activate
-  test_result "day-activate defaults missing DAY_PROJECT to global" $?
+# Test 30: remote day-activate requires canonical DYEC cost identities
+test_day_activate_requires_canonical_cost_context() {
+  grep -q 'DYEC_CLUSTER_BUDGET_NAME is required for remote Slurm activation' bin/day_activate &&
+    grep -q 'cost_context --execution slurm' bin/day_activate &&
+    ! grep -q 'DP="' bin/day_activate
+  test_result "day-activate requires canonical cost context for Slurm" $?
 }
 
-# Test 28: dyoainit can resolve the user when SSM omits USER
+# Test 31: dyoainit can resolve the user when SSM omits USER
 test_dyoainit_resolves_user_with_id_un() {
   grep -q 'day_current_user()' dyoainit &&
     grep -q 'id -un' dyoainit &&
@@ -297,6 +316,7 @@ main() {
   test_tabcomp_monitor_completion
   test_tabcomp_monitor_registration
   test_tabcomp_day_run_version_completion
+  test_tabcomp_day_run_concurrent_safeguard_completion
   test_day_monitor_bash_syntax
   test_day_activate_bash_syntax
   test_day_run_bash_syntax
@@ -304,8 +324,9 @@ main() {
   test_agents_md_ssm_docs
   test_dycli_md_monitor_docs
   test_dycli_md_version_docs
-  test_day_activate_reinitializes_dyoainit
-  test_day_activate_defaults_missing_day_project_to_global
+  test_dycli_md_concurrent_safeguard_docs
+    test_day_activate_reinitializes_dyoainit
+  test_day_activate_requires_canonical_cost_context
   test_dyoainit_resolves_user_with_id_un
   
   echo ""

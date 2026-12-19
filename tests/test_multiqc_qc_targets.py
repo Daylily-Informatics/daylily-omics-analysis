@@ -6,7 +6,7 @@ import yaml
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MULTIQC_ENV_YAML = "../envs/multiqc_v0.1.yaml"
+MULTIQC_ENV_YAML = "../envs/multiqc_v0.2.yaml"
 
 
 def _read(path: str) -> str:
@@ -222,16 +222,16 @@ def test_multiqc_runtime_gate_config_defaults() -> None:
         assert metagenomics["kraken2_db"].endswith(
             "metagenomics/kraken2/k2_pluspfp_16_GB_20260226"
         )
-        assert metagenomics["ganon2_db_prefixes"] == [
-            "/fsx/references/runtime_assets/tool_specific_resources/ganon2/"
-            "dayoa_qc_refseq_abfv_complete_top1_20260528"
-        ]
+        bundle = Path(metagenomics["ganon2_bundle_root"])
+        assert bundle.is_absolute()
+        assert Path(metagenomics["ganon2_contract_manifest"]).stem == bundle.name
+        assert Path(metagenomics["ganon2_bundle_manifest"]) == bundle / "manifests/bundle_components.tsv"
         assert metagenomics["sourmash_databases"] == [
             "/fsx/references/runtime_assets/tool_specific_resources/sourmash/"
             "gtdb-rs226/gtdb-reps-rs226-k31.dna.zip"
         ]
         assert metagenomics["read_limit"] == "all"
-        assert metagenomics["threads"] >= 16
+        assert metagenomics["threads"] == 8
         longtr = config["longtr"]
         assert longtr["command"] == "LongTR"
         assert longtr["aligners"] == ["ont", "sentmm2ont"]
@@ -244,12 +244,17 @@ def test_multiqc_runtime_gate_config_defaults() -> None:
             "longtr/disease_repeat_catalog/"
             "dayoa_STRchive-disease-loci.hg38.longtr.bed.gz"
         )
-        truvari = config["truvari_sv_benchmark"]
-        hg002 = truvari["truthsets"]["HG002"]["regions"]["giab_sv_v5_0q_hc"]
-        assert truvari["truthsets"]["HG002"]["alt_id"] == "HG002"
-        assert hg002["truth_vcf"].endswith("HG002_GRCh38_v5.0q_stvar.vcf.gz")
-        assert hg002["truth_tbi"].endswith("HG002_GRCh38_v5.0q_stvar.vcf.gz.tbi")
-        assert hg002["truth_bed"].endswith("HG002_GRCh38_v5.0q_stvar.benchmark.bed")
+        concordance = config["concordance"]
+        assert concordance["schema"] == "dayoa.concordance/1"
+        assert concordance["frozen_bindings"] == "config/concordance/resolved.json"
+        sv = concordance["samples"]["HG002"]["sv"]
+        assert sv["source"]["mode"] == "explicit"
+        assert sv["source"]["definitions_file"] == "workflow/resources/concordance/hg002_regions_v1.json"
+        hg002 = sv["truth"]
+        assert hg002["sample"] == "HG002"
+        assert hg002["vcf"].endswith("HG002_GRCh38_v5.0q_stvar.vcf.gz")
+        assert hg002["tbi"].endswith("HG002_GRCh38_v5.0q_stvar.vcf.gz.tbi")
+        assert hg002["benchmark_bed"].endswith("HG002_GRCh38_v5.0q_stvar.benchmark.bed")
 
 
 def test_common_declares_runtime_gate_helpers_and_cram_qc_scope() -> None:
@@ -271,7 +276,11 @@ def test_common_declares_runtime_gate_helpers_and_cram_qc_scope() -> None:
     assert "def qc_tool_enabled" in common
     assert "def qc_alignment_dedupers" in common
     assert "def qc_contamination_dedupers" in common
-    assert "QC_CRAM_ALIGNERS=sorted(set(ALL_ALIGNERS)-set(BAM_ALIGNERS))" in common
+    scope = common.split("QC_CRAM_ALIGNERS=sorted(", 1)[1].split("\n)", 1)[0]
+    assert "set(ALL_ALIGNERS)" in scope
+    assert "- set(BAM_ALIGNERS)" in scope
+    assert "- GRAPH_ONLY_PANGENOME_ALIGNERS" in scope
+    assert "dragen_postprocess_enabled() else DRAGEN_COMBINED_ALIGNERS" in scope
     assert "VEP_CHRMS = [" in common
     assert "_day_chrm_token_to_contig(chrm)" in common
     assert "def get_vepchrm" in common
@@ -735,17 +744,17 @@ def test_variant_qc_and_annotation_summaries_are_wired() -> None:
     assert "bcftools concat -a -d all" in vep
     assert "does not match input chunk count" in vep
     assert "does not match input count" in vep
-    assert slurm_config["vep"]["threads"] == 16
-    assert slurm_config["vep"]["mem_mb"] == 64000
-    assert slurm_config["vep"]["partition"] == "i192,i192mem,i128"
-    assert slurm_config["vep"]["concat_threads"] == 16
-    assert slurm_config["vep"]["concat_mem_mb"] == 32000
-    assert slurm_config["vep"]["concat_partition"] == "i192,i192mem,i128"
+    assert slurm_config["vep"]["threads"] == 4
+    assert slurm_config["vep"]["mem_mb"] == 128000
+    assert slurm_config["vep"]["partition"] == "i128nvme,i192nvme,i192hugenvme,i384nvme"
+    assert slurm_config["vep"]["concat_threads"] == 8
+    assert slurm_config["vep"]["concat_mem_mb"] == 50000
+    assert slurm_config["vep"]["concat_partition"] == "i128nvme,i192nvme,i192hugenvme,i384nvme"
     assert slurm_config["vep"]["hg38_vep_chrms"] == "1-25"
     assert slurm_config["vep"]["hg38_broad_vep_chrms"] == "1-25"
     assert slurm_config["vep"]["b37_vep_chrms"] == "1-25"
-    assert slurm_config["rtg_vcfeval"]["mem_mb"] == 64000
-    assert slurm_config["rtg_vcfeval"]["parse_mem_mb"] == 16000
+    assert slurm_config["rtg_vcfeval"]["mem_mb"] == 180000
+    assert slurm_config["rtg_vcfeval"]["parse_mem_mb"] == 128000
     assert "vep_annotation_mqc.tsv" in vep
     assert "summary_glob" in vep
     assert "valid_snv_alnr_pairs(ALL_ALIGNERS, snv_CALLERS)" in vep

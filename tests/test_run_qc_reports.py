@@ -75,7 +75,7 @@ def test_illumina_run_qc_contract_uses_explicit_inputs_and_metric_subset() -> No
     illumina_rules = rules[: rules.index("rule produce_illumina_run_qc_and_bclconvert:")]
 
     for required in (
-        "config/runs.tsv is required for Illumina run QC",
+        "A controller JSON runs record is required for Illumina run QC",
         "SOURCE_S3_URI is required for Illumina run QC S3 mode",
         "PROFILE is required for Illumina run QC S3 mode",
         "PROFILE must not be default for Illumina run QC S3 mode",
@@ -125,7 +125,7 @@ def test_ont_mounted_run_qc_and_demux_contracts_use_rule_env_tools() -> None:
     env = _read("workflow/envs/run_qc_reports_v0.1.yaml")
 
     for required in (
-        "config/runs.tsv with PLATFORM=ONT and RUN_DIR is required for mounted ONT run QC",
+        "A controller JSON runs record with PLATFORM=ONT and RUN_DIR is required for mounted ONT run QC",
         "No sequencing_summary*.txt files found",
         "No demux FASTQ groups found",
         "pycoQC",
@@ -163,7 +163,7 @@ def test_ultima_mounted_run_qc_and_demux_contracts_use_fastqc_tools() -> None:
         'RUNQC_UG_ROOT = _runqc_root(RUNQC_UG_CONTEXT, "ultima")',
         'RUNQC_UG_RUN_DIR = _runqc_mounted_run_dir(',
         'RUNQC_UG_TARGET_INPUTS.append(RUNQC_UG_DEMUX_MULTIQC_HTML)',
-        "config/runs.tsv with PLATFORM=ULTIMA and RUN_DIR is required for Ultima demux FASTQ QC",
+        "A controller JSON runs record with PLATFORM=ULTIMA and RUN_DIR is required for Ultima demux FASTQ QC",
         "No demux FASTQ groups found",
         "Duplicate Ultima demux FASTQ sample identifier",
         "Could not derive Ultima demux FASTQ sample identifier",
@@ -188,7 +188,7 @@ def test_read_fate_river_is_generalized_and_explicit() -> None:
 
     assert "DEFAULT_RUN_S3_URI" not in river
     assert "DEFAULT_LOCAL_INTEROP_DIR" not in river
-    assert "20260507_LH01106_0005_A23K3JVLT4" not in river
+    assert "EXAMPLE_SEQUENCING_RUN" not in river
     assert "23AME" not in river
     assert 'parser.add_argument("--run-s3-uri", required=True)' in river
     assert "--report-prefix" in river
@@ -297,7 +297,7 @@ def test_illumina_run_qc_multiqc_custom_content_contract(tmp_path: Path) -> None
     )
     illumina_qc = tmp_path / "illumina_run_qc.json"
     illumina_qc.write_text(
-        json.dumps({"run_info": {"run_id": "20260514_LH01106_0009_B23TVLGLT4"}}),
+        json.dumps({"run_info": {"run_id": "EXAMPLE_SEQUENCING_RUN"}}),
         encoding="utf-8",
     )
     mqc_tsv = tmp_path / "illumina_run_qc_summary_mqc.tsv"
@@ -321,7 +321,7 @@ def test_illumina_run_qc_multiqc_custom_content_contract(tmp_path: Path) -> None
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert "20260514_LH01106_0009_B23TVLGLT4\tILMN\t" in mqc_tsv.read_text(
+    assert "EXAMPLE_SEQUENCING_RUN\tILMN\t" in mqc_tsv.read_text(
         encoding="utf-8"
     )
     config_text = mqc_config.read_text(encoding="utf-8")

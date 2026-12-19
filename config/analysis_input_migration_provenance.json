@@ -1,0 +1,377 @@
+{
+  "fields": [
+    {
+      "key": "remote_specimens_table",
+      "path": "config/global.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/global.yaml"
+    },
+    {
+      "key": "remote_samples_table",
+      "path": "config/global.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/global.yaml"
+    },
+    {
+      "key": "remote_libraries_table",
+      "path": "config/global.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/global.yaml"
+    },
+    {
+      "key": "remote_sequencing_inputs_table",
+      "path": "config/global.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/global.yaml"
+    },
+    {
+      "key": "remote_analysis_units_table",
+      "path": "config/global.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/global.yaml"
+    },
+    {
+      "key": "remote_analysis_unit_inputs_table",
+      "path": "config/global.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/global.yaml"
+    },
+    {
+      "key": "hg38_specimens_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_samples_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_libraries_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_sequencing_inputs_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_analysis_units_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_analysis_unit_inputs_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_specimens_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_samples_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_libraries_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_sequencing_inputs_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_analysis_units_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_analysis_unit_inputs_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "b37_specimens_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "b37_samples_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "b37_libraries_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "b37_sequencing_inputs_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "b37_analysis_units_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "b37_analysis_unit_inputs_table",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "multiqc_qc.contributing_data.receipt",
+      "path": "config/day_profiles/slurm/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm/rule_config.yaml"
+    },
+    {
+      "key": "hg38_specimens_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_samples_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_libraries_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_sequencing_inputs_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_analysis_units_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_analysis_unit_inputs_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_specimens_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_samples_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_libraries_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_sequencing_inputs_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_analysis_units_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_analysis_unit_inputs_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "b37_specimens_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "b37_samples_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "b37_libraries_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "b37_sequencing_inputs_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "b37_analysis_units_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "b37_analysis_unit_inputs_table",
+      "path": "config/day_profiles/local/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/local/rule_config.yaml"
+    },
+    {
+      "key": "hg38_specimens_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_samples_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_libraries_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_sequencing_inputs_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_analysis_units_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_analysis_unit_inputs_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_specimens_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_samples_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_libraries_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_sequencing_inputs_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_analysis_units_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "hg38_broad_analysis_unit_inputs_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "b37_specimens_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "b37_samples_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "b37_libraries_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "b37_sequencing_inputs_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "b37_analysis_units_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "b37_analysis_unit_inputs_table",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    },
+    {
+      "key": "multiqc_qc.contributing_data.receipt",
+      "path": "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
+      "replacement": "Use records and provenance in controller_analysis_units_inputs.json.",
+      "selected_path": "config/day_profiles/slurm_rhel/rule_config.yaml"
+    }
+  ],
+  "schema_version": "dayoa.retired_configuration_fields.v1"
+}

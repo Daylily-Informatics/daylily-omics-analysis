@@ -290,6 +290,8 @@ rule produce_deep15_vcf:  # DEPRECATED TARGET: use produce_deep15_snv_vcf
         "gatheredall.deep",
     threads: 4
     priority: 48
+    benchmark:
+        MDIR + "benchmarks/produce_deep15_vcf.bench.tsv"
     log:
         "gatheredall.deep15.log",
     conda:

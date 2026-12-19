@@ -401,10 +401,7 @@ def _multiqc_stage_component_inputs(wildcards):
 
 
 def _input_sample_libraries_sources(wildcards):
-    paths = [samples_table_path]
-    if os.path.exists(units_table_path):
-        paths.append(units_table_path)
-    return paths
+    return [INPUTS_JSON_PATH]
 
 
 localrules:
@@ -493,8 +490,8 @@ rule input_sample_libraries_custom_data:
             output[0],
             metadata=metadata,
             sample_records=sample_records_for_mqc,
-            unit_records=unit_records_for_mqc,
-            added_by_snakemake=bootstrap_unit_context,
+            unit_records=resolved_analysis_records,
+            added_by_snakemake=False,
         )
         with open(log[0], "w", encoding="utf-8") as handle:
             handle.write(
@@ -611,7 +608,7 @@ rule multiqc_seq_data:  # TARGET: sequence-data QC MultiQC report
         stage_dir=MDIR + "reports/multiqc_inputs/seq_data",
         data_json=MDIR + "reports/DAY_seq_data_multiqc_data/multiqc_data.json",
     conda:
-        "../envs/multiqc_v0.1.yaml"
+        "../envs/multiqc_v0.2.yaml"
     shell:
         """
         set -euo pipefail
@@ -629,7 +626,7 @@ rule multiqc_seq_data:  # TARGET: sequence-data QC MultiQC report
           --template default \
           --filename {output:q} \
           -i 'Sequence Data MultiQC Report' \
-          -b 'https://github.com/Daylily-Informatics/daylily-omics-analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash})' \
+          -b 'Daylily Omics Analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash})' \
           {params.stage_dir:q} > {log:q} 2>&1
         python workflow/scripts/validate_multiqc_sample_ids.py \
           --manifest {input.stage_manifest:q} \
@@ -660,7 +657,7 @@ rule multiqc_alignment:  # TARGET: sequence plus alignment QC MultiQC report
         stage_dir=MDIR + "reports/multiqc_inputs/alignment",
         data_json=MDIR + "reports/DAY_alignment_multiqc_data/multiqc_data.json",
     conda:
-        "../envs/multiqc_v0.1.yaml"
+        "../envs/multiqc_v0.2.yaml"
     shell:
         """
         set -euo pipefail
@@ -678,7 +675,7 @@ rule multiqc_alignment:  # TARGET: sequence plus alignment QC MultiQC report
           --template default \
           --filename {output:q} \
           -i 'Alignment MultiQC Report' \
-          -b 'https://github.com/Daylily-Informatics/daylily-omics-analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash})' \
+          -b 'Daylily Omics Analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash})' \
           {params.stage_dir:q} > {log:q} 2>&1
         python workflow/scripts/validate_multiqc_sample_ids.py \
           --manifest {input.stage_manifest:q} \
@@ -709,7 +706,7 @@ rule multiqc_variants:  # TARGET: sequence, alignment, and variant QC MultiQC re
         stage_dir=MDIR + "reports/multiqc_inputs/variants",
         data_json=MDIR + "reports/DAY_variants_multiqc_data/multiqc_data.json",
     conda:
-        "../envs/multiqc_v0.1.yaml"
+        "../envs/multiqc_v0.2.yaml"
     shell:
         """
         set -euo pipefail
@@ -727,7 +724,7 @@ rule multiqc_variants:  # TARGET: sequence, alignment, and variant QC MultiQC re
           --template default \
           --filename {output:q} \
           -i 'Variant QC MultiQC Report' \
-          -b 'https://github.com/Daylily-Informatics/daylily-omics-analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash})' \
+          -b 'Daylily Omics Analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash})' \
           {params.stage_dir:q} > {log:q} 2>&1
         python workflow/scripts/validate_multiqc_sample_ids.py \
           --manifest {input.stage_manifest:q} \
@@ -770,7 +767,7 @@ rule multiqc_final_wgs:  # TARGET: the big report
     log:
         f"{MDIR}reports/logs/all__mqc_fin_a.log",
     conda:
-        "../envs/multiqc_v0.1.yaml"
+        "../envs/multiqc_v0.2.yaml"
     shell:
         """
         dbill='$';
@@ -816,7 +813,7 @@ report_header_info:
         --template default \
         --filename {output.html:q} \
         -i '{params.rtitle} Multiqc Report ' \
-        -b 'https://github.com/Daylily-Informatics/daylily-omics-analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash}) ' \
+        -b 'Daylily Omics Analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash}) ' \
         {params.stage_dir:q} >> {log:q} 2>&1;
         python workflow/scripts/force_multiqc_dark_mode.py \
           --html {output.html:q} \

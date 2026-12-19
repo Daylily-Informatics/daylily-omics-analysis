@@ -19,6 +19,8 @@ rule produce_deduplicated_crams:  # TARGET : Generate CRAMs with all configured 
         ),
     output:
         expand(MDIR + "{sample}/align/{alnr}/{ddup}/{sample}.{alnr}.{ddup}.ddupgen.complete",sample=SAMPS, alnr=ALIGNERS, ddup=DDUP)
+    benchmark:
+        MDIR + "benchmarks/produce_deduplicated_crams.bench.tsv"
     log:
         MDIR + "logs/produce_deduplicated_crams.log"
     threads: 1

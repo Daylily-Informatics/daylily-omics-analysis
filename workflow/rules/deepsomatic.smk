@@ -222,6 +222,8 @@ rule produce_dvsom_vcf:  # TARGET : Produce DeepSomatic VCFs
         "gatheredall.dvsom",
     threads: 4
     priority: 48
+    benchmark:
+        MDIR + "benchmarks/produce_dvsom_vcf.bench.tsv"
     log:
         "gatheredall.dvsom.log",
     params:

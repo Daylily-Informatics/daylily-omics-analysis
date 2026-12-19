@@ -185,14 +185,16 @@ def test_b37_supporting_files_do_not_advertise_hg38_catalog() -> None:
     [
         REPO_ROOT / "config" / "day_profiles" / "local" / "templates" / "rule_config.yaml",
         REPO_ROOT / "config" / "day_profiles" / "slurm" / "templates" / "rule_config.yaml",
+        REPO_ROOT / "config" / "day_profiles" / "slurm_rhel" / "templates" / "rule_config.yaml",
     ],
 )
 def test_rule_config_declares_expansionhunter_resources(rule_config_path: Path) -> None:
     config = _load_yaml(rule_config_path)
 
-    assert config["expansionhunter"]["env_yaml"] == "../envs/expansionhunter_v0.1.yaml"
+    assert config["expansionhunter"]["env_yaml"] == "../envs/expansionhunter_v0.3.yaml"
     assert config["expansionhunter"]["version"] == "5.0.0"
-    assert config["expansionhunter"]["threads"] == 16
+    expected_threads = 16 if "local" in rule_config_path.parts else 24
+    assert config["expansionhunter"]["threads"] == expected_threads
     assert config["expansionhunter"]["variant_catalog"] == f"resources/strchive/{CATALOG_NAME}"
     assert config["expansionhunter"]["analysis_mode"] == "seeking"
 
@@ -265,22 +267,14 @@ def test_expansionhunter_rule_routes_supported_short_read_platforms() -> None:
     assert not re.search(r"['\"]pb['\"]", rule_text)
 
 
-def test_expansionhunter_rule_defaults_invalid_sample_sex_to_male_and_logs() -> None:
+def test_expansionhunter_requires_explicit_specimen_sex_for_non_controls() -> None:
     rule_text = _read_text(EXPANSIONHUNTER_RULE)
-    common_text = _read_text(REPO_ROOT / "workflow" / "rules" / "common.smk")
-    sex_section = rule_text.lower()
-
-    assert "--sex" in rule_text
-    assert "sample_sex" in sex_section or "sex" in sex_section
-    assert "sample_sex_for_required_tool(wildcards, \"ExpansionHunter\")" in rule_text
-    assert "sample_sex_assumption_log(" in rule_text
-    assert "printf '%s' {params.sex_assumption_log:q} >> {log:q}" in rule_text
-    assert "requires biological sex for sample" not in rule_text
-    assert "VALID_REQUIRED_SAMPLE_SEXES" in common_text
-    assert 'return "male"' in common_text
-    assert "default=\"female\"" not in sex_section
-    assert "get(\"sex\", \"female\")" not in sex_section
-    assert "get('sex', 'female')" not in sex_section
+    assert "sex=_expansionhunter_sample_sex" in rule_text
+    assert "_expansionhunter_require_non_control_sample_sex(wildcards.sample)" in rule_text
+    assert 'sample_sex_for_required_tool(wildcards, "ExpansionHunter")' in rule_text
+    assert "requires BIOLOGICAL_SEX=male/female before DAG" in rule_text
+    assert "--sex {params.sex:q}" in rule_text
+    assert "Assuming male" not in rule_text
 
 
 def test_parser_emits_interpreted_statuses_from_thresholds(tmp_path: Path) -> None:

@@ -41,7 +41,7 @@ REQUIRED_TOOL_ROWS = {
     "AIVariant",
     "DeepSomatic",
     "GATK Mutect2",
-    "Sentieon hybrid DNAscope/LongReadSV",
+    "Sentieon hybrid DNAscope/LongReadSV/SVSolver",
     "Strelka2",
     "SurVeyor",
     "VPOT",

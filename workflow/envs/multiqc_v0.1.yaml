@@ -1,9 +1,0 @@
-channels:
-  - conda-forge
-  - bioconda
-  - defaults
-dependencies:
-  - perl
-  - pip
-  - pip:
-      - multiqc @ https://github.com/lsmc-bio/MultiQC/archive/refs/tags/1.36.dev0-lsmc.6.zip

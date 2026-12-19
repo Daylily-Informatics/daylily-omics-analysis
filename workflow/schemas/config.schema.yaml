@@ -71,6 +71,8 @@ properties:
   truvari_sv_benchmark:
     type: object
     properties:
+      enabled:
+        type: boolean
       threads:
         type: integer
       mem_mb:

@@ -1,0 +1,20 @@
+---
+$schema: http://json-schema.org/draft-04/schema#
+
+description: Ordered join between analysis units and sequencing inputs.
+type: object
+additionalProperties: false
+properties:
+    ANALYSIS_UNIT_UID: {type: string, minLength: 1}
+    SEQUENCING_INPUT_UID: {type: string, minLength: 1}
+    ROLE:
+        type: string
+        enum: [sr, lr]
+    INPUT_ORDINAL:
+        type: string
+        pattern: '^[1-9][0-9]*$'
+required:
+    - ANALYSIS_UNIT_UID
+    - SEQUENCING_INPUT_UID
+    - ROLE
+    - INPUT_ORDINAL

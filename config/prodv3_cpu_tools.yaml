@@ -1,0 +1,82 @@
+# Versioned default. To dispatch a CPU caller, add a recipe to this key in the
+# materialized controller settings and request produce_prodv3_cpu_tools.
+# No generic model, coverage, database, alignment or pedigree path is supplied.
+# Container-backed callers require the exact SIF declared by CPU_CONTAINERS
+# under /fsx/references/runtime_assets/prodv3/containers/20261114/. The owner
+# publishes the pinned OCI distribution from EC2 into the shared reference S3
+# prefix before execution; runtime rules do not download a cluster-local image.
+#
+# Each entry contains tool, sample (source records.analysis_units ANALYSIS_UNIT_UID),
+# aligner, dedup, platform,
+# and resources: {partition, threads, mem_mb, disk_mb}. mem_mb and disk_mb
+# describe the job; Slurm placement uses its explicit CPU partition and vCPUs.
+# On clusters with the standard NVMe partitions, bind eligible pools using
+# i128nvme,i192nvme,i192hugenvme,i384nvme and omit pools below the recipe's
+# CPU or memory requirement. Set the threads actually used by the caller.
+# Caller work, Apptainer scratch/cache, and the local copy of the pinned SIF use
+# the job's private spool on the allocated partition's local filesystem.
+#
+# An alignment binding is {sample, path, index, vcf_sample}. Supply the physical
+# aligned file and its adjacent native index, with vcf_sample equal to the BAM
+# or CRAM read-group SM. A variant binding is {path, index, vcf_sample}. Paths
+# are exact absolute paths or paths relative to the analysis checkout. For
+# reference, use {fasta, fai} with an uncompressed indexed FASTA.
+# The same source analysis unit IDs are used in the top-level sample and each
+# alignment binding. DayOA resolves them to native output directory IDs using
+# the canonical controller input resolver.
+#
+# Per-tool required fields beyond the common fields:
+#
+# sawfish      hifi pbmm2 alignment, reference, expected_cn_bed, exclude_cnv_bed.
+# trgt         hifi pbmm2 BAM, reference, repeat_bed, karyotype (XX, XY or a file).
+# modkit       ont modBAM with MM+ML, reference, combine_strands (boolean),
+#              filter_threshold (number 0..1). Optional include_bed.
+# spectre      ont alignment, reference, ordinary SNV VCF binding (snv), integer
+#              bin_size, that build's metadata and blacklist, min_cnv_length.
+#              The rule produces matching mosdepth windows from the alignment.
+# cnvpytor     ilmn alignment, reference, integer bin_size divisible by 100.
+#              The rule preserves native calls TSV and .pytor along with a
+#              symbolic CNV VCF whose GT is unknown.
+# deepvariant  alignment and reference, model WGS/WES (ilmn), PACBIO (hifi) or
+#              ONT_R104 (ont). Uses selected models embedded in the pinned CPU image.
+# deeptrio     child, father, mother BAM bindings, reference, a six-column
+#              pedigree file, and explicit regions_bed. Use autosomal intervals
+#              for this full trio route. Models WGS/WES (ilmn), PACBIO (hifi) or
+#              ONT (ont) are embedded in the pinned CPU image.
+# glnexus      platform gvcf, distinct gvcfs bindings, explicit DeepVariant,
+#              DeepVariantWGS or DeepVariantWES preset. Native joint BCF plus
+#              ordinary indexed VCF. Do not pass somatic gVCFs.
+# clairs       matched tumor and normal BAMs from the controller, reference,
+#              explicit publisher model selector with adjacent pileup.pkl and
+#              full_alignment.pkl under the named model directory as
+#              pileup_model and full_alignment_model. ONT/HiFi also require
+#              phase_model {name, pileup, full_alignment} of compatible
+#              Clair3 PyTorch files under the named model directory.
+#              This route uses ClairS's native somatic SNV mode.
+# deepsomatic  matched tumor and normal alignments from the controller,
+#              reference, model WGS/WES/FFPE_WGS/FFPE_WES (ilmn), PACBIO (hifi)
+#              or ONT (ont). Uses selected models embedded in the pinned CPU
+#              image. Native somatic gVCF stays a separate product.
+# clair3       ilmn/hifi/ont BAM, reference, model selector, pileup_model
+#              and full_alignment_model (pileup.pt and full_alignment.pt in
+#              the named model directory). "_with_mv" models require Dorado
+#              move tables. Physical outputs use caller directory clair3v2.
+# t1k          ilmn BAM, preset hla-wgs/kir-wgs/kir-wes, matching allele_fasta
+#              and gene_coordinates. Genotype/allele TSV and transcript-space
+#              allele VCF stay native. Do not use the VCF as a genomic callset.
+#
+# deepvariant, glnexus, clairs, deepsomatic and clair3 also accept regions_bed.
+# DeepVariant, DeepSomatic, DeepTrio and Clair3 accept output_format gvcf
+# (default) or vcf. ClairS and GLnexus require explicit output_format: vcf.
+# The selected primary path is exposed by primary_artifacts. Native companions
+# are retained in the same caller directory. Clair3 publishes its selected
+# format plus a native archive, and all its routes for one AU use one format.
+# Clair3 v2.0.5 can stop early without a gVCF on sparse inputs. Those routes
+# report the missing requested native product. Set output_format: vcf when
+# the caller and scope require the ordinary VCF.
+# The input controller binds platform, chemistry, exact model and reference
+# compatibility. Refer to the pinned publisher documentation for model support.
+# Result names derive from sample/align/{aligner}/{dedup}/{variant_class}/{caller}.
+# modkit uses methylation; T1K uses htd. Their native outputs are not genomic SNVs/SVs.
+prodv3_cpu_tools:
+  recipes: []

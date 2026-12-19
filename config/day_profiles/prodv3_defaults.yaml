@@ -1,0 +1,28 @@
+# Scientific defaults for the explicit prodv3 generation. Frozen Bjuice 1.0
+# deliberately does not load this layer. Inputs freeze records the exact values.
+recipe_generation: prodv3
+bwa_mem2a_aln_sort:
+  env_yaml: ../envs/bwasamtools_v0.3.yaml
+  cmd: bwa-mem2
+  bwa_opts: ' -k 19 -Y -K 2000000000 '
+  partition: i192nvme
+  threads: 192
+  bwa_threads: 128
+  sort_threads: 32
+  mem_mb: 320000
+  sort_thread_mem: 4G
+  mbuffer: ' | mbuffer -m 32G -q -s 2M '
+  igz: ' igzip -cd -T 8 '
+sentieon:
+  sent_opts: ' -k 19 -Y -K 10000000 '
+sentieon_cgt7p:
+  sent_opts: ' -k 19 -Y -K 10000000 '
+prodv3_verifybamid:
+  method: pr99
+  resources:
+    partition: i128nvme,i192nvme,i192hugenvme,i384nvme
+    threads: 4
+    mem_mb: 16000
+    disk_mb: 180000
+  # External prepared CRAMs require explicit bindings by controller input ID and role.
+  components: {}

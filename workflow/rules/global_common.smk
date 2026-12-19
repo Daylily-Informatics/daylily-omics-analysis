@@ -34,25 +34,26 @@ def _check_min_version(required):
 _check_min_version("6.0.0")  # I started this A LONG time ago!
 
 
-## DEPRECATE BIOME STUFF
-mg_biome = os.environ.get("DAY_BIOME", "AWSPC")
-cfg_f = "config/global.yaml"
-if mg_biome in ["AWSPC"]:
-    cfg_f = "config/global_day.yaml"
-elif mg_biome in ["OTHER"]:
-    pass
-else:
-    raise Exception(
-        f"\n\n\t\tERROR::: 'DAY_BIOME' was not set to one of LOCAL, found {mg_biome} instead.  This should be set correctly when running day-activate [PROFILE].  From the MGroot:$DAY_ROOT try running day-deactivate, then day_activate [PROFILE] .   echo $DAY_BIOME should then return an expected value, or there is a bug.\n\n"
-    )
+# The activated profile and matching biome layer are bound by inputs freeze.
 
+# dy-r resolves report provenance once, before starting the workflow. Every
+# Slurm worker parses this module; none should traverse Git on shared storage.
+envvars:
+    "DAYOA_WORKFLOW_GITTAG",
+    "DAYOA_WORKFLOW_GITHASH",
+    "DAYOA_WORKFLOW_GITBRANCH"
 
-# Set some informational items in the config dict
-config["gittag"] = os.popen("git describe --tags --abbrev=0").readline().rstrip()
-config["githash"] = (
-    os.popen("git  --git-dir .git rev-parse --short HEAD").readline().rstrip()
-)
-config["gitbranch"] = os.popen("git branch | grep '*'").readline().rstrip()
+for _key, _env in (
+    ("gittag", "DAYOA_WORKFLOW_GITTAG"),
+    ("githash", "DAYOA_WORKFLOW_GITHASH"),
+    ("gitbranch", "DAYOA_WORKFLOW_GITBRANCH"),
+):
+    _value = os.environ.get(_env, "").strip()
+    if not _value:
+        raise WorkflowError(
+            f"Missing {_env}: launch with dy-r and preserve its environment in workers."
+        )
+    config[_key] = _value
 cwd = os.path.abspath(".")
 config["cwd"] = os.path.abspath(".")
 config["sub_user"] = (

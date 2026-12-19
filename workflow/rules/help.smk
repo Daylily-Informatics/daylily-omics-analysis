@@ -184,7 +184,7 @@ rule util_env_check:  # TARGET : Will create a few files in the results dir, use
 localrules:
     util_ipython_shell,
 
-rule util_ipython_shell:  # TARGET: opens an ipython embed session in the run block of the rule (this is the only run block in mg). you may open a global context ipython shell by setting --config ipython=yes.
+rule util_ipython_shell:  # TARGET: opens an ipython embed session in the run block of the rule (this is the only run block in mg). Interactive utility.
     log:
         MDIR + "logs/util_ipython_shell.log"
     run:
@@ -239,6 +239,8 @@ rule test_benchmark:
         vcpu=2,
         threads=2,
         partition="i8,i128,i192,i192mem,bcl2fq-i384-nvme-test"
+    benchmark:
+        MDIR + "benchmarks/test_benchmark.bench.tsv"
     log:
         MDIR + "logs/test_benchmark.log"
     shell:
@@ -256,6 +258,8 @@ rule help:
         vcpu=1,
         threads=1,
         partition="i8,i192,i192mem",
+    benchmark:
+        MDIR + "benchmarks/help.bench.tsv"
     log:
         MDIR + "logs/help.log"
     shell:
@@ -263,71 +267,19 @@ rule help:
 
         {params.c} '##### DY-CLI HELP                                                    ' "$DY_IT2" "$DY_IB2" "$DY_IS2" 1>&2;
         {params.c} '/-----------------------------------------------------------------------------' "$DY_IT1" "$DY_IB1" "$DY_IS1" 1>&2;
-        {params.c} 'Welcome to daylily. 
+        {params.c} 'Daylily Omics Analysis
 
-        Complete docs can be found here: 
-              https://github.com/Daylily-Informatics/daylily-omics-analysis and  https://github.com/Daylily-Informatics/daylily-ephemeral-cluster
-     
+        Use the controller JSON in this analysis checkout.
+        See docs/ops/controller_analysis_units_inputs.md for setup.
 
-        ========================================================================
-        The dy- cli , first source it:
+        dy-h                      Show wrapper options
+        dy-a PROFILE BUILD        Activate the selected profile and build
+        dy-r TARGET --inputs-json config/controller_analysis_units_inputs.json -n
+                                  Plan work using the frozen controller input
+        dy-d                      Deactivate the current environment
 
-        . dyinit
-        . dyinit -h
-
-
-        Day CLI initialized for project $PROJECT in region $region.
-        The Daylily CLI is now available.
-        The following commands are available:\n\t**TAB COMPLETION(single and double tabbing) IS ENABLED FOR ALL CLI COMMANDS AND FLAGS, tab following a space or following a - to see completions**
-
-          (day-help / dy-h)         - Display this help message.
-          (day-activate / dy-a) (slurm | local) - Activate a Slurm or local environment.
-          (day-run / dy-r)           - Run a command in the current environment.
-          (day-deactivate / dy-d)    - Deactivate the current environment.
-                             Use dy-d reset to hard reset the environment (may kill your terminal!).
-          (day-build / dy-b)         - Build a new environment. **Only needs to be run once per head node user.**
-
-
-        ========================================================================
-        For use with dy-r [rules, try produce_<tab><tab>] [flags, try --con<tab><tab>]
-        + Important snakemake arguments (all optional):
-          `-n` == dryrun, generates an execution plan, but runs no commands.  
-              Good practice to run with -n before pulling the trigger.
-          `-p` == print shell commands, pretty much always include this one
-          `--rerun-triggers mtime` == this will calculate an execution plan 
-              only re-running rules which have parent files timestamps are 
-              newer than children.  w/out this, snakemake cohsiders not only 
-              timestamps, but edits to config files, source data changes, code 
-              changes, environment changes... and will re-run agressively.  
-              ! Always run with -n before you attempt to re-run, or add, 
-              analysis to an existing results directory.  You can easily 
-              erase a lot of work if not careful.
-          `-h` == snakemake help... `--help` == snakemake exhaustive help
-          `--rerun-incomplete` == if rerunning a workflow which failed 
-              ungracefully, snakemake will not proceed unless this flag is 
-              set so it can cleanup  the incomplete results subdirs.
-          `--jobs n` == limit the snakemake scheduler to only running 
-              `n` jobs at once.
-          `--report FILENAME.html` == produce a summary report of the workflow
-          `--dag|--rulegraph|--filegraph` == use as follows to produce 
-              various graph visualizations of the TARGET being asked for: 
-              `dy-r produce_deduplicated_bams --rulegraph | dot -Tpng > rg.png`
-         ========================================================================
-                + TARGETS (which are snakemake rules that are a terminal point
-                      in the larger DAG of rules). A few common ones:
-                   - produce_deduplicated_bams == will run the specified 
-                      aligner(s) and the specified dup marker (only one ddup 
-                      presently can run at a time). aligners, ddupers, 
-                      SNV&SV(multiple of each of these allowed) callers are 
-                      all configured in the: 
-                       config/day_profles/{{local,slurm}}/rule_config.yaml
-                   - produce_snv_concordances == runs all specified 
-                      aligners/SV callers and produces a concordance report 
-                      for each aligner+SVcaller+sample (in the other_reports 
-                      dir)
-                   - produce_final_multiqc_wgs == runs everything and produces 
-                      the big final MQC report in the `reports` dir. ' ;
-                      
+        Retain the same checkout, inputs and arguments for live execution.
+        Remove only -n after authorization.' 1>&2;
        {params.c} '/----------------------------------------------------------\
 -------------------' "$DY_IT2" "$DY_IB2" "$DY_IS2"  1>&2;
 

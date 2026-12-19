@@ -31,7 +31,7 @@ rule multiqc_for_raw_fastqs:
     log:
         f"{MDIR}logs/multiqc/SEQQC_multiqc.FQ.log",
     conda:
-        "../envs/multiqc_v0.1.yaml"
+        "../envs/multiqc_v0.2.yaml"
     shell:
         """
 
@@ -47,7 +47,7 @@ rule multiqc_for_raw_fastqs:
         --template default \
         --filename {output} \
         -i 'FASTQ Multiqc Report' \
-        -b 'https://github.com/Daylily-Informatics/daylily-omics-analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash}) ' \
+        -b 'Daylily Omics Analysis (BRANCH:{params.gbranch}) (TAG:{params.gtag}) (HASH:{params.ghash}) ' \
         $(dirname {input} )/../ >> {log} 2>&1;
         ls -lt {output};
 

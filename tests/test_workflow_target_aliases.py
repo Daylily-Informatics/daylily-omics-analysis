@@ -69,7 +69,7 @@ def test_current_selector_targets_exist_and_have_delegates() -> None:
 
 def test_all_targets_expand_complete_registered_sets() -> None:
     selector_rules = _read("workflow/rules/workflow_target_aliases.smk")
-    bin_day_run = _read("bin/day_run")
+    bin_day_run = _read("bin/dy_run")
     common = _read("workflow/rules/common.smk")
 
     for target in (
@@ -99,7 +99,7 @@ def test_selector_targets_handle_aggregate_delegates_with_explicit_inputs() -> N
 
 
 def test_auto_config_injection_covers_all_selector_dimensions() -> None:
-    bin_day_run = _read("bin/day_run")
+    bin_day_run = _read("bin/dy_run")
     common = _read("workflow/rules/common.smk")
 
     for env_var in (

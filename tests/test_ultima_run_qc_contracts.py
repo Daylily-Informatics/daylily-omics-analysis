@@ -39,7 +39,7 @@ def test_ultima_run_qc_spec_package_exists_and_preserves_boundaries() -> None:
         "docs/specs/ugrun_metrics_schema.md",
         "docs/specs/ugrun_multiqc_contract.md",
         "docs/workflows/ultima_run_qc.md",
-        "docs/plans/20260526T074804Z_ultima_run_qc_native_multiqc_ledger.md",
+        "docs/ops/multiqc_qc_targets.md",
     ]
     for path in paths:
         text = _read(path)
@@ -77,7 +77,7 @@ def test_ultima_sample_identifier_contract_and_fixture_rows() -> None:
     assert "<run_id>.unmatched.<file_kind>" in spec
     assert "[A-Za-z0-9._+-]" in spec
 
-    fixture = REPO_ROOT / ".test_data/data/ultima_run_qc/ultima_demux_summary_mqc.tsv"
+    fixture = REPO_ROOT / "tests/fixtures/ultima_run_qc/ultima_demux_summary_mqc.tsv"
     with fixture.open(encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         assert reader.fieldnames is not None
@@ -93,10 +93,10 @@ def test_ultima_sample_identifier_contract_and_fixture_rows() -> None:
 
 
 def test_synthetic_libraryinfo_fixture_preserves_unknown_fields() -> None:
-    xml_path = REPO_ROOT / ".test_data/data/ultima_run_qc/602202_LibraryInfo.xml"
+    xml_path = REPO_ROOT / "tests/fixtures/ultima_run_qc/example-run_LibraryInfo.xml"
     root = ElementTree.parse(xml_path).getroot()
 
-    assert root.attrib["RunId"] == "602202"
+    assert root.attrib["RunId"] == "example-run"
     samples = list(root.findall(".//Sample"))
     assert len(samples) == 2
     assert samples[0].attrib["Index_Label"] == "Z0157"

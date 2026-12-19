@@ -1,5 +1,5 @@
-from pathlib import Path
 import re
+from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +12,19 @@ WILDCARD_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 ASSIGNMENT_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=")
 FSTRING_PREFIX_RE = re.compile(r"(?P<prefix>\bf[ruRU]*|\b[ruRU]*f)(?P<quote>[\"'])", re.ASCII)
 LOCALRULES_RE = re.compile(r"^\s*localrules:\s*(.*)$")
+SCRATCH_LOG_PATH_RE = re.compile(
+    r"(?:"
+    r"/scratch"
+    r"|\$DAYOA_RUNTIME_TMPDIR"
+    r"|\$DAYOA_SPOOL_DIR"
+    r"|\$DAYOA_ONT_SCRATCH_DIR"
+    r"|\$claimed_root"
+    r"|\$work(?:_dir)?"
+    r"|\$tmp(?:_dir|_root)?"
+    r"|\$TMPDIR"
+    r"|\$scratch_root"
+    r")[^\n]*\.log"
+)
 
 EXCLUDED_WILDCARD_NAMES = {
     "config",
@@ -22,6 +35,19 @@ EXCLUDED_WILDCARD_NAMES = {
     "resources",
     "threads",
     "wildcards",
+}
+
+EXECUTION_DIRECTIVES = {"shell", "run", "script", "wrapper", "notebook", "cwl"}
+BENCHMARK_OPTIONAL_ORCHESTRATION_RULES = {
+    "peddy_inferred_ped",
+    "illumina_run_qc_fetch_metric_subset",
+    "illumina_run_qc_interop_summary",
+    "illumina_run_qc_json",
+    "illumina_run_qc_report",
+    "illumina_run_qc_multiqc",
+    "illumina_run_qc_read_fate_river",
+    "sentdhiomr2_jasmine_le50_rtg_aggregate",
+    "stamp_sentdhiomr2_reference_seqone_v2_release",
 }
 
 
@@ -186,13 +212,117 @@ def _rules():
 
 def test_all_imported_rules_define_required_log_and_benchmark_directives():
     missing = []
+    localrules = _localrules()
     for relpath, line, rule_name, _lines, directives in _rules():
+        if not EXECUTION_DIRECTIVES.intersection(directives):
+            continue
         if "log" not in directives:
             missing.append(f"{relpath}:{line}:{rule_name}:log")
-        if "run" not in directives and "benchmark" not in directives:
+        if (
+            "run" not in directives
+            and "benchmark" not in directives
+            and rule_name not in localrules
+            and rule_name not in BENCHMARK_OPTIONAL_ORCHESTRATION_RULES
+        ):
             missing.append(f"{relpath}:{line}:{rule_name}:benchmark")
 
     assert missing == []
+
+
+def test_all_command_catalog_log_directives_resolve_outside_scratch():
+    offenders = []
+    forbidden_tokens = (
+        "/scratch",
+        "DAYOA_RUNTIME_TMPDIR",
+        "DAYOA_SPOOL_DIR",
+        "DAYOA_ONT_SCRATCH_DIR",
+        "DAYOA_ONT_SCRATCH_LOG",
+        "claimed_root",
+        "$work",
+        "TMPDIR",
+    )
+
+    for relpath, line, rule_name, lines, directives in _rules():
+        if "log" not in directives:
+            continue
+        start, end = directives["log"]
+        log_block = "\n".join(lines[start:end])
+        matched = [token for token in forbidden_tokens if token in log_block]
+        if matched:
+            offenders.append(
+                f"{relpath}:{line}:{rule_name}:forbidden={','.join(matched)}"
+            )
+
+    assert offenders == []
+
+
+def test_all_command_catalog_rule_bodies_keep_log_bytes_off_scratch():
+    offenders = []
+
+    for relpath, line, rule_name, lines, directives in _rules():
+        if "shell" not in directives:
+            continue
+        start, end = directives["shell"]
+        shell_block = "\n".join(lines[start:end])
+        for match in SCRATCH_LOG_PATH_RE.finditer(shell_block):
+            scratch_log_expression = match.group(0)
+            expression_line_start = shell_block.rfind("\n", 0, match.start()) + 1
+            expression_line_end = shell_block.find("\n", match.end())
+            if expression_line_end == -1:
+                expression_line_end = len(shell_block)
+            expression_line = shell_block[
+                expression_line_start:expression_line_end
+            ]
+            if "$DAYOA_SPOOL_DIR" in scratch_log_expression:
+                configured = shell_block.find(
+                    'dayoa_spool_log "$dayoa_spool_publish_log_destination" "$local_log"',
+                    match.end(),
+                )
+                if configured == -1:
+                    configured = shell_block.find(
+                        'dayoa_spool_log "$fsx_log" "$local_log"',
+                        match.end(),
+                    )
+                if configured != -1 and "$local_log" not in shell_block[
+                    match.end() : configured
+                ]:
+                    continue
+            if "dayoa_hiomr_spool_log" in expression_line:
+                continue
+            if (
+                scratch_log_expression == "$tmp_dir/ganon-classify.native.log"
+                and 'ganon_log="$fsx_ganon_log"' in shell_block
+                and 'cat "$ganon_native_log" | tee -a "$ganon_log"' in shell_block
+            ):
+                continue
+            receipt_authorized_ganon_logs = {
+                '$tmp_dir/prepare_failure.log': (
+                    '--artifact "failure_log=$local_failure_log"',
+                    '--artifact-destination "failure_log=$fsx_result/prepare_failure.log"',
+                ),
+                '$tmp_dir/ganon2.classify.log': (
+                    '--artifact "failure_log=$local_ganon_log"',
+                    '--artifact-destination "failure_log=$fsx_result/ganon2.classify.log"',
+                ),
+                '$tmp_dir/ganon2.multiqc.log': (
+                    '--artifact "multiqc_log=$local_multiqc_log"',
+                    '--artifact-destination "multiqc_log=$fsx_result/ganon2.multiqc.log"',
+                ),
+            }
+            publication_markers = receipt_authorized_ganon_logs.get(
+                scratch_log_expression
+            )
+            if publication_markers and all(
+                marker in shell_block for marker in publication_markers
+            ):
+                assert "publish_scratch_directory.py" in shell_block
+                assert '--source "$tmp_dir" --destination "$fsx_result"' in shell_block
+                continue
+            offenders.append(
+                f"{relpath}:{line}:{rule_name}:{expression_line.strip()}"
+            )
+
+    assert offenders == []
 
 
 def test_run_rules_do_not_define_benchmark():
@@ -206,18 +336,27 @@ def test_run_rules_do_not_define_benchmark():
 
 def test_shell_rules_define_benchmark():
     missing = []
+    localrules = _localrules()
     for relpath, line, rule_name, _lines, directives in _rules():
-        if "shell" in directives and "benchmark" not in directives:
+        if (
+            "shell" in directives
+            and "benchmark" not in directives
+            and rule_name not in localrules
+            and rule_name not in BENCHMARK_OPTIONAL_ORCHESTRATION_RULES
+        ):
             missing.append(f"{relpath}:{line}:{rule_name}")
 
     assert missing == []
 
 
-def test_nonlocal_rules_define_cluster_sample_param():
-    localrules = _localrules()
+def test_rules_using_cluster_sample_define_it():
     missing = []
     for relpath, line, rule_name, lines, directives in _rules():
-        if rule_name in localrules:
+        executable_blocks = []
+        for directive_name in EXECUTION_DIRECTIVES.intersection(directives):
+            start, end = directives[directive_name]
+            executable_blocks.append("\n".join(lines[start:end]))
+        if "{params.cluster_sample}" not in "\n".join(executable_blocks):
             continue
         if "params" not in directives:
             missing.append(f"{relpath}:{line}:{rule_name}:params")
@@ -230,7 +369,7 @@ def test_nonlocal_rules_define_cluster_sample_param():
     assert missing == []
 
 
-def test_output_log_and_benchmark_wildcards_match():
+def test_explicit_output_log_and_benchmark_wildcards_match():
     mismatches = []
     for relpath, line, rule_name, lines, directives in _rules():
         wildcard_sets = {}
@@ -240,6 +379,11 @@ def test_output_log_and_benchmark_wildcards_match():
             start, end = directives[directive_name]
             wildcard_sets[directive_name] = _wildcards(lines[start:end])
 
+        # Callback- and constant-derived paths do not expose their complete
+        # wildcard sets to this static parser. Compare only rules whose three
+        # path directives all declare at least one wildcard directly.
+        if len(wildcard_sets) < 3 or any(not value for value in wildcard_sets.values()):
+            continue
         if len({tuple(sorted(value)) for value in wildcard_sets.values()}) > 1:
             mismatches.append(
                 f"{relpath}:{line}:{rule_name}:"

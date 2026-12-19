@@ -1,0 +1,29 @@
+name: DayOA CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the package and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y graphviz libgraphviz-dev
+          python -m pip install -e . pytest
+      - name: Python contracts
+        run: python -m pytest tests -q
+      - name: CLI contracts
+        run: bash tests/test_cli_commands.sh
+      - name: Offline BCL Convert fixtures
+        run: bash tests/test_bclconvert_bootstrap.sh

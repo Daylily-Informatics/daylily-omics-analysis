@@ -1,0 +1,26 @@
+---
+$schema: http://json-schema.org/draft-04/schema#
+
+description: DayOA physical library table (one row per prepared sequencing library).
+type: object
+additionalProperties: false
+properties:
+    LIBRARY_ID:
+        type: string
+        minLength: 1
+        description: Exact operator-supplied physical library identifier.
+    LIBRARY_EUID:
+        type: string
+        description: Optional persisted external library identifier; never constructed by DayOA.
+    SAMPLEID:
+        type: string
+        minLength: 1
+        description: Exact foreign key into samples.tsv.
+    LIBPREP: {type: string, minLength: 1}
+    AMPLIFICATION_TYPE: {type: string}
+    LIBRARY_COMMENT: {type: string}
+required:
+    - LIBRARY_ID
+    - SAMPLEID
+    - LIBPREP
+

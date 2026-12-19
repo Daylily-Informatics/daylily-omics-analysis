@@ -13,10 +13,10 @@ shift_back_chain=ShiftBack.chain
 blacklist_sites=blacklist_sites.hg38.chrM.bed
 
 # Binaries
-release="/home/release/sentieon-genomics-202112.05"
-samtools="/home/release/other_tools/samtools-1.9/samtools"
-bcftools='/home/zhipan/projects/bcftools-1.9/bcftools'
-picard="java -Xmx6g -XX:-UseGCOverheadLimit -Djava.io.tmpdir=$PWD -jar /home/haodong.chen/bin/picard.jar"
+release="${SENTIEON_ROOT:?Set SENTIEON_ROOT}"
+samtools="${SAMTOOLS:?Set SAMTOOLS}"
+bcftools="${BCFTOOLS:?Set BCFTOOLS}"
+picard="java -Xmx6g -XX:-UseGCOverheadLimit -Djava.io.tmpdir=$PWD -jar ${PICARD_JAR:?Set PICARD_JAR}"
 
 # Step 1 SubsetBamToChrM 
 $samtools view -F 0x4 -F 0x8 -h $input_bam chrM | \

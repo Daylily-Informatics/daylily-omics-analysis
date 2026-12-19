@@ -12,7 +12,7 @@ import yaml
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-FIXTURE_DIR = REPO_ROOT / ".test_data" / "data" / "bclconvert"
+FIXTURE_DIR = REPO_ROOT / "tests" / "fixtures" / "bclconvert"
 
 
 def _read(path: str) -> str:
@@ -36,47 +36,101 @@ def test_bclconvert_rule_exports_metrics_to_genome_build_multiqc_dir() -> None:
     multiqc = _read("workflow/rules/multiqc_final_wgs.smk")
 
     assert 'BCL_RUN_CONTEXT = run_context_for_platform("ILMN", require=False)' in rule
-    assert 'BCL_RUNTIME_VERSION = "4.0.3"' in rule
-    assert "BCL_REQUESTED_TARGETS = _requested_targets()" in rule
-    assert "BCL_TARGET_REQUESTED = bool(BCL_REQUESTED_TARGETS & BCL_BOOTSTRAP_TARGETS)" in rule
-    assert 'BCL_ROOT = (' in rule
+    assert 'BCL_RUNTIME_VERSION = "4.0.3" if BCL_ENGINE == "bclconvert" else ""' in rule
+    assert "BCL_REQUESTED_TARGETS = _requested_target_names()" in rule
+    assert (
+        "BCL_TARGET_REQUESTED = bool(BCL_REQUESTED_TARGETS & BCL_BOOTSTRAP_TARGETS)"
+        in rule
+    )
+    assert 'str(target).split(":", 1)[0]' in common
+    assert '"run_bclconvert_tile_shard"' in common
+    assert '"merge_bclconvert_tile_shards"' in common
+    assert 'BCL_ENGINE = str(BCLCFG.get("engine", "") or "").strip().lower()' in rule
+    assert "bclconvert.engine must be explicitly set to bclconvert or dragen" in rule
+    assert "bclconvert.engine=dragen requires bclconvert.partition=dragen" in rule
+    assert '"dragen_pangenome.binary": BCL_DRAGEN_BINARY' in rule
+    assert '"dragen_pangenome.expected_version": BCL_DRAGEN_EXPECTED_VERSION' in rule
+    assert '"dragen_pangenome.license_file": BCL_DRAGEN_LICENSE_FILE' in rule
+    assert "BCL_ROOT = (" in rule
     assert 'f"{BCL_OUTPUT_ROOT}/bclconvert"' in rule
     assert 'f"{BCL_ROOT}/fastqs"' in rule
-    assert 'BCL_MQC_DIR = f"{BCL_ROOT}/multiqc_inputs" if BCL_RUN_CONTEXT is not None else f"{MDIR}other_reports"' in rule
+    assert (
+        'BCL_MQC_DIR = f"{BCL_ROOT}/multiqc_inputs" if BCL_RUN_CONTEXT is not None else f"{MDIR}other_reports"'
+        in rule
+    )
     assert 'f"{BCL_ROOT}/bclconvert_metrics_mqc.done"' in rule
     assert "multiqc_report.html" in rule
-    assert "generated.units.tsv" in rule
+    assert "generated.libraries.tsv" in rule
     assert "BCL_BENCH_DIR" in rule
     assert "bcl_extra_args={params.extra_args:q}" in rule
+    assert "runtime_version={params.runtime_version:q}" in rule
+    assert '--runtime-version "$runtime_version"' in rule
     assert "DAYOA_BCLCONVERT_LANE_SPLIT = True" in rule
     assert "DAYOA_BCLCONVERT_TILE_SHARDS = True" in rule
     assert "BCL_DISCOVER_LANES_FOR_TARGET = BCL_TARGET_REQUESTED or (" in rule
-    assert "bool(BCL_REQUESTED_TARGETS)" in rule
+    assert '_bool(config.get("_bclconvert_bootstrap_mode", False))' in rule
+    assert "bool(BCL_REQUESTED_TARGETS)" not in rule
     assert 'and BCL_TILE_SHARD_LANES_RAW in (None, "", "None", [])' in rule
     assert 'BCL_TILE_SHARD_LEVEL = str(BCLCFG.get("tile_shard_level", "lane")' in rule
     assert "BCL_TILE_SHARD_TILE_LIMIT = _optional_nonnegative_int" in rule
-    assert 'BCL_TILE_SHARD_TILE_NAMES_RAW = BCLCFG.get("tile_shard_tile_names", "")' in rule
-    assert 'if BCL_TILE_SHARD_LEVEL in {"tile_smoke", "tiles", "selected_tiles"}:' in rule
-    assert "bclconvert.tile_shard_level=tile_smoke requires tile_shard_tile_limit" in rule
+    assert (
+        'BCL_TILE_SHARD_TILE_NAMES_RAW = BCLCFG.get("tile_shard_tile_names", "")'
+        in rule
+    )
+    assert (
+        'if BCL_TILE_SHARD_LEVEL in {"tile_smoke", "tiles", "selected_tiles"}:' in rule
+    )
+    assert (
+        "bclconvert.tile_shard_level=tile_smoke requires tile_shard_tile_limit" in rule
+    )
     assert 'return "+".join(re.escape(name) for name in tile_names)' in rule
     assert 'BCL_TILE_SHARD_REGEX = "|".join(re.escape(row["shard"])' in rule
-    assert 'BCL_MERGE_LANE_FASTQS = _bool(BCLCFG.get("merge_lane_fastqs", False), False)' in rule
-    assert 'BCL_MERGE_TILE_FASTQS = _bool(BCLCFG.get("merge_tile_fastqs", False), False)' in rule
+    assert (
+        'BCL_MERGE_LANE_FASTQS = _bool(BCLCFG.get("merge_lane_fastqs", False), False)'
+        in rule
+    )
+    assert (
+        'BCL_MERGE_TILE_FASTQS = _bool(BCLCFG.get("merge_tile_fastqs", False), False)'
+        in rule
+    )
     assert 'BCL_CONSTRAINT = str(BCLCFG.get("constraint", "") or "")' in rule
-    assert 'BCL_SCRATCH_OUTPUT_ROOT = str(BCLCFG.get("scratch_output_root", "") or "").rstrip("/")' in rule
-    assert 'BCL_SCRATCH_AVAILABLE_BYTES_MIN = _intish(BCLCFG.get("scratch_available_bytes_min", 0), 0)' in rule
-    assert 'BCL_SHARED_THREAD_ODIRECT_OUTPUT_RAW = BCLCFG.get("shared_thread_odirect_output", False)' in rule
+    assert "BCL_SCRATCH_OUTPUT_ROOT" not in rule
+    assert "BCL_SCRATCH_AVAILABLE_BYTES_MIN" not in rule
+    assert "BCL_TMPDIR" not in rule
+    assert (
+        'BCL_SHARED_THREAD_ODIRECT_OUTPUT_RAW = BCLCFG.get("shared_thread_odirect_output", False)'
+        in rule
+    )
     assert "BCL_SHARED_THREAD_ODIRECT_OUTPUT = False" in rule
     assert "rule run_bclconvert_lane:" in rule
     assert "rule run_bclconvert_tile_shard:" in rule
     assert "rule merge_bclconvert_tile_shards:" in rule
     assert "workflow/scripts/run_bclconvert_lane.sh" in rule
+    assert "DAYOA_BCLCONVERT_ENGINE={params.engine:q}" in rule
+    assert "DAYOA_DRAGEN_BINARY={params.dragen_binary:q}" in rule
+    assert "DAYOA_DRAGEN_EXPECTED_VERSION={params.dragen_expected_version:q}" in rule
+    assert "DAYOA_DRAGEN_LICENSE_FILE={params.dragen_license_file:q}" in rule
     assert "workflow/scripts/merge_bclconvert_lanes.py" in rule
     assert "workflow/scripts/merge_bclconvert_tile_shards.py" in rule
     assert "run_bclconvert_lane_fastqs_ready" in rule
     assert "BCL_FASTQ_LIST_INPUT_FILES = BCL_LANE_FASTQ_LIST_FILES" in rule
+    lane_ready_marker = rule.index('cluster_sample="run_bclconvert_lane_fastqs_ready"')
+    lane_ready_block_start = rule.rfind(
+        "    rule run_bclconvert:", 0, lane_ready_marker
+    )
+    lane_ready_block = rule[
+        lane_ready_block_start : rule.index(
+            "\n\n\nrule bclconvert_generate_libraries_tsv:", lane_ready_marker
+        )
+    ]
+    assert "tmpdir=" not in lane_ready_block
+    demux_qc_block = rule[rule.index("rule bclconvert_demux_fastq_qc:") :]
+    demux_qc_block = demux_qc_block.split("\n    params:", 1)[0]
+    assert "tmpdir=" not in demux_qc_block
     lane_helper = _read("workflow/scripts/run_bclconvert_lane.sh")
-    samplesheet_helper = _read("workflow/scripts/prepare_bclconvert_lane_samplesheet.py")
+    samplesheet_helper = _read(
+        "workflow/scripts/prepare_bclconvert_lane_samplesheet.py"
+    )
     assert "--bcl-only-lane" in lane_helper
     assert "--tiles" in lane_helper
     assert 'tile_regex="${26:-}"' in lane_helper
@@ -84,22 +138,38 @@ def test_bclconvert_rule_exports_metrics_to_genome_build_multiqc_dir() -> None:
     assert "--output-legacy-stats" in lane_helper
     assert "--num-unknown-barcodes-reported" in lane_helper
     assert "--bind /fsx:/fsx" in lane_helper
-    assert 'scratch_output_root="${27:-}"' in lane_helper
-    assert 'scratch_available_bytes_min="${28:-0}"' in lane_helper
-    assert 'if [[ "$#" -ne 28 ]]; then' in lane_helper
+    assert 'if [[ "$#" -ne 26 ]]; then' in lane_helper
+    assert "source workflow/scripts/dayoa_spool_publish.bash" in lane_helper
+    assert 'dayoa_spool_init "bclconvert-lane-${lane_number}"' in lane_helper
+    assert 'run_output_dir="$DAYOA_SPOOL_DIR/output"' in lane_helper
+    assert "workflow/scripts/publish_scratch_directory.py" in lane_helper
+    assert 'dayoa_publish_commit_marker "$done_partial" "$done_path"' in lane_helper
+    assert "dayoa_spool_finish" in lane_helper
+    assert 'engine="${DAYOA_BCLCONVERT_ENGINE:-}"' in lane_helper
+    assert (
+        "DAYOA_BCLCONVERT_ENGINE must be explicitly set to bclconvert or dragen"
+        in lane_helper
+    )
+    assert 'if [[ "$engine" == "bclconvert" ]]; then' in lane_helper
+    assert (
+        'runtime_command=(singularity exec "${singularity_bind_args[@]}" "$container_uri" bcl-convert)'
+        in lane_helper
+    )
+    assert "--bcl-conversion-only true" in lane_helper
+    assert '--lic-credentials "$dragen_license_file"' in lane_helper
+    assert "native DRAGEN BCL conversion requires unlimited memlock" in lane_helper
+    assert "native DRAGEN version does not match expected version" in lane_helper
+    assert "DRAGEN_LICENSE_METADATA=" in lane_helper
+    assert 'cat "$dragen_license_file"' not in lane_helper
     assert "pass __dayoa_no_force__ or -f for the force argument" in lane_helper
     assert 'if [[ "$force_arg" == "__dayoa_no_force__" ]]; then' in lane_helper
-    assert "trap cleanup_scratch EXIT" in lane_helper
-    assert 'expected_scratch_prefix="${scratch_output_root%/}/dayoa_bclconvert_"' in lane_helper
-    assert 'rm -rf -- "$scratch_work_dir"' in lane_helper
-    assert 'find "$final_output_dir" -mindepth 1 ! -type d -print -quit' in lane_helper
-    assert "BCL output directory contains existing files; refusing to overwrite" in lane_helper
-    assert 'find "$run_output_dir" -depth -type d -empty -delete' in lane_helper
-    assert "BCL run output directory exists after empty skeleton cleanup" in lane_helper
-    assert 'mkdir -p "$run_output_dir"' not in lane_helper
-    assert "bclconvert.scratch_output_root must be an absolute path" in lane_helper
-    assert "BCL scratch output root free bytes below required minimum" in lane_helper
-    assert 'rsync -a --remove-source-files --human-readable --stats "$run_output_dir/" "$final_output_dir/"' in lane_helper
+    assert "cleanup_scratch" not in lane_helper
+    assert "scratch_output_root" not in lane_helper
+    assert "scratch_available_bytes_min" not in lane_helper
+    assert "rsync -a --remove-source-files" not in lane_helper
+    assert "workflow/scripts/rewrite_bclconvert_fastq_list_paths.py" in lane_helper
+    assert '--from-root "$run_output_dir"' in lane_helper
+    assert '--to-root "$final_output_dir"' in lane_helper
     assert "ALLOWED_SETTINGS" in samplesheet_helper
     assert "BCL_LANE_ROOT = Path(BCL_RUN_DIR)" in rule
     assert "sample_sheet_settings_json=BCL_SAMPLE_SHEET_SETTINGS_JSON" in rule
@@ -107,18 +177,19 @@ def test_bclconvert_rule_exports_metrics_to_genome_build_multiqc_dir() -> None:
     assert '"BarcodeMismatchesIndex2": "barcode_mismatches_index2"' in rule
     assert "BCL_OUTPUT_LEGACY_STATS" in rule
     assert "BCL_NUM_UNKNOWN_BARCODES_REPORTED" in rule
-    assert 'BCL_EXCLUSIVE = str(BCLCFG.get("exclusive", "--exclusive") or "")' in rule
+    assert 'BCL_EXCLUSIVE = str(BCLCFG.get("exclusive", "") or "")' in rule
     assert 'force_arg="-f" if BCL_FORCE else "__dayoa_no_force__"' in rule
     assert "{params.force_arg:q} {threads:q} {log:q}" in rule
     assert "{params.force:q} {threads:q} {log:q}" not in rule
     tile_shard_block = rule[rule.index("rule run_bclconvert_tile_shard:") :]
     tile_shard_block = tile_shard_block.split("\nrule ", 1)[0]
     assert "exclusive=BCL_EXCLUSIVE" in tile_shard_block
-    assert "scratch_available_bytes_min=BCL_SCRATCH_AVAILABLE_BYTES_MIN" in tile_shard_block
+    assert "scratch_available_bytes_min" not in tile_shard_block
     assert "rule bclconvert_demux_fastq_qc:" in rule
     assert "workflow/scripts/prepare_bclconvert_demux_fastqc_inputs.py" in rule
+    assert "--allow-report-root-remap" in rule
     assert "BCL_DEMUX_FASTQC_MQC" in rule
-    assert 'FASTQC_ENV = "../envs/fastqc_v0.1.yaml"' in rule
+    assert 'FASTQC_ENV = "../envs/fastqc_v0.2.yaml"' in rule
     assert "BCL_STAGING_MODE" not in rule
     assert "Copying mounted BCL files with sharded cp" not in rule
     assert "cp -aL --sparse=always" not in rule
@@ -129,7 +200,7 @@ def test_bclconvert_rule_exports_metrics_to_genome_build_multiqc_dir() -> None:
         "run_bclconvert_tile_shard",
         "merge_bclconvert_tile_shards",
         "run_bclconvert",
-        "bclconvert_generate_units_tsv",
+        "bclconvert_generate_libraries_tsv",
         "bclconvert_metrics_summary",
         "bclconvert_demux_fastq_qc",
         "bclconvert_metrics_multiqc_exports",
@@ -152,21 +223,20 @@ def test_bclconvert_rule_exports_metrics_to_genome_build_multiqc_dir() -> None:
     assert "rule produce_bclconvert_metrics:" in rule
     assert "rule produce_bclconvert_multiqc:" in rule
     assert '.get("bclconvert", {})' in rule
-    assert 'config/external_tools/multiqc_config.yaml' in rule
+    assert "config/external_tools/multiqc_config.yaml" in rule
 
     assert '"produce_bclconvert_metrics"' in common
     assert '"produce_bclconvert_multiqc"' in common
     assert '"produce_illumina_run_qc_and_bclconvert"' in common
-    assert 'if bootstrap_unit_context and str(row.get("analysis_unit_uid", "")) == str(' in common
-    assert "is_bcl_bootstrap_sample = bootstrap_unit_context" in common
-    assert "if not is_bcl_bootstrap_sample and any(_bad_token(t)" in common
-    assert 'return "na", "na"' in common
+    assert "allow_bootstrap" not in common
+    assert "bootstrap_library_context" not in common
+    assert "_build_bootstrap_library_records" not in common
     assert "def _bclconvert_enabled_for_multiqc" in common
     assert 'qc_tool_enabled("bclconvert", default=False)' in multiqc
     assert 'MDIR + "other_reports/bclconvert_metrics_mqc.done"' in multiqc
 
 
-def test_runs_tsv_parser_contract_is_strict_and_run_scoped() -> None:
+def test_controller_json_run_context_is_strict_and_run_scoped() -> None:
     common = _read("workflow/rules/common.smk")
 
     for column in (
@@ -187,7 +257,8 @@ def test_runs_tsv_parser_contract_is_strict_and_run_scoped() -> None:
     assert "RUN_CONTEXT_REQUIRED_COLUMNS" in common
     assert "results/runs/{normalized['RUNID']}" in common
     assert "run_context_for_platform" in common
-    assert "config/runs.tsv is missing required column" in common
+    assert "controller_analysis_units_inputs.json runs RUNID is required" in common
+    assert "must populate RUN_DIR or SOURCE_S3_URI" in common
     assert "PROFILE for RUNID={normalized['RUNID']} is required for S3 mode" in common
 
 
@@ -209,10 +280,17 @@ def test_bclconvert_custom_data_is_registered_for_multiqc() -> None:
     for path in (
         "config/day_profiles/local/templates/rule_config.yaml",
         "config/day_profiles/slurm/templates/rule_config.yaml",
+        "config/day_profiles/slurm_rhel/templates/rule_config.yaml",
     ):
         profile = _yaml(path)
-        assert profile["multiqc"]["bclconvert"]["config_yaml"] == "config/external_tools/multiqc_config.yaml"
-        assert profile["multiqc"]["bclconvert"]["env_yaml"] == "../envs/multiqc_v0.1.yaml"
+        assert profile["bclconvert"]["engine"] == "bclconvert"
+        assert (
+            profile["multiqc"]["bclconvert"]["config_yaml"]
+            == "config/external_tools/multiqc_config.yaml"
+        )
+        assert (
+            profile["multiqc"]["bclconvert"]["env_yaml"] == "../envs/multiqc_v0.2.yaml"
+        )
         assert profile["bclconvert"]["fastq_gzip_compression_level"] == 1
         assert profile["bclconvert"]["barcode_mismatches_index1"] == 0
         assert profile["bclconvert"]["barcode_mismatches_index2"] == 0
@@ -222,7 +300,9 @@ def test_bclconvert_custom_data_is_registered_for_multiqc() -> None:
         assert profile["bclconvert"]["tile_shard_tile_limit"] == 0
         assert profile["bclconvert"]["tile_shard_tile_names"] == ""
         assert profile["bclconvert"]["constraint"] == ""
-        assert "scratch_available_bytes_min" in profile["bclconvert"]
+        assert "tmpdir" not in profile["bclconvert"]
+        assert "scratch_output_root" not in profile["bclconvert"]
+        assert "scratch_available_bytes_min" not in profile["bclconvert"]
         assert "tile_shard_threads" in profile["bclconvert"]
         assert "tile_shard_mem_mb" in profile["bclconvert"]
         assert "tile_parallel_tiles" in profile["bclconvert"]
@@ -235,29 +315,28 @@ def test_bclconvert_custom_data_is_registered_for_multiqc() -> None:
         assert "staging_mode" not in profile["bclconvert"]
         assert "scratch_size_multiplier" not in profile["bclconvert"]
 
-    slurm_bcl = _yaml("config/day_profiles/slurm/templates/rule_config.yaml")["bclconvert"]
-    assert slurm_bcl["threads"] == 48
+    slurm_bcl = _yaml("config/day_profiles/slurm/templates/rule_config.yaml")[
+        "bclconvert"
+    ]
+    assert slurm_bcl["threads"] == 96
     assert slurm_bcl["mem_mb"] == 500000
-    assert slurm_bcl["partition"] == "i192bigmem"
+    assert slurm_bcl["partition"] == ("i128nvme,i192nvme,i192hugenvme,i384nvme")
     assert slurm_bcl["constraint"] == ""
     assert slurm_bcl["exclusive"] == ""
-    assert slurm_bcl["tmpdir"] == "/dev/shm/dayoa_bclconvert_tmp"
-    assert slurm_bcl["scratch_output_root"] == "/dev/shm/dayoa_bclconvert"
-    assert slurm_bcl["scratch_available_bytes_min"] == 100000000000
     assert slurm_bcl["parallel_tiles"] == 8
-    assert slurm_bcl["conversion_threads"] == 2
-    assert slurm_bcl["compression_threads"] == 24
-    assert slurm_bcl["decompression_threads"] == 8
-    assert slurm_bcl["tile_shard_level"] == "16"
-    assert slurm_bcl["shared_thread_odirect_output"] is True
+    assert slurm_bcl["conversion_threads"] == 4
+    assert slurm_bcl["compression_threads"] == 48
+    assert slurm_bcl["decompression_threads"] == 16
+    assert slurm_bcl["tile_shard_level"] == "lane"
+    assert slurm_bcl["shared_thread_odirect_output"] is False
     assert slurm_bcl["demux_qc_threads"] == 32
     assert slurm_bcl["demux_qc_mem_mb"] == 64000
-    assert slurm_bcl["tile_shard_threads"] == 48
+    assert slurm_bcl["tile_shard_threads"] == 96
     assert slurm_bcl["tile_shard_mem_mb"] == 500000
     assert slurm_bcl["tile_parallel_tiles"] == 8
-    assert slurm_bcl["tile_conversion_threads"] == 2
-    assert slurm_bcl["tile_compression_threads"] == 24
-    assert slurm_bcl["tile_decompression_threads"] == 8
+    assert slurm_bcl["tile_conversion_threads"] == 4
+    assert slurm_bcl["tile_compression_threads"] == 48
+    assert slurm_bcl["tile_decompression_threads"] == 16
 
 
 def _tile_shard_merge_fixture(tmp_path: Path) -> tuple[Path, str, tuple[str, ...], Path, Path, Path]:
@@ -410,7 +489,7 @@ def test_lane_optional_bclconvert_samplesheet_generates_units_for_each_fastq_lan
             [
                 "[Header],",
                 "FileFormatVersion,2",
-                "RunName,20260514_ILMN_Altair_Run_3",
+                "RunName,EXAMPLE_RUN",
                 "InstrumentPlatform,NovaSeqXSeries",
                 "",
                 "[Reads]",
@@ -433,18 +512,8 @@ def test_lane_optional_bclconvert_samplesheet_generates_units_for_each_fastq_lan
         ),
         encoding="utf-8",
     )
-    samples = tmp_path / "samples.tsv"
-    samples.write_text(
-        "\n".join(
-            [
-                "SAMPLEID\tSAMPLESOURCE\tSAMPLECLASS\tBIOLOGICAL_SEX\tCONCORDANCE_CONTROL_PATH\tIS_POSITIVE_CONTROL\tIS_NEGATIVE_CONTROL\tSAMPLE_TYPE\tTUM_NRM_SAMPLEID_MATCH\tEXTERNAL_SAMPLE_ID\tN_X\tN_Y\tTRUTH_DATA_DIR",
-                "HG003-a\tblood\tresearch\tunknown\tna\tfalse\tfalse\tblood\tna\tHG003-a\tna\tna\tna",
-                "NTC\tcontrol\tcontrol\tunknown\tna\tfalse\ttrue\tcontrol\tna\tNTC\tna\tna\tna",
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
+    from analysis_fixture import write_inputs
+    samples = write_inputs(tmp_path / "inputs.json", ["HG003-a", "NTC"])
     normalized = tmp_path / "normalized.SampleSheet.csv"
     rows_tsv = tmp_path / "samplesheet_rows.tsv"
     subprocess.run(
@@ -453,7 +522,7 @@ def test_lane_optional_bclconvert_samplesheet_generates_units_for_each_fastq_lan
             str(REPO_ROOT / "workflow" / "scripts" / "parse_bclconvert_samplesheet.py"),
             "--sample-sheet",
             str(sample_sheet),
-            "--samples-tsv",
+            "--inputs-json",
             str(samples),
             "--normalized-out",
             str(normalized),
@@ -495,7 +564,7 @@ def test_lane_optional_bclconvert_samplesheet_generates_units_for_each_fastq_lan
             "--sample-sheet-rows",
             str(rows_tsv),
             "--run-id",
-            "20260514_LH01106_0009_B23TVLGLT4",
+            "EXAMPLE_SEQUENCING_RUN",
             "--units-out",
             str(units),
         ],
@@ -721,12 +790,12 @@ def test_bclconvert_metrics_to_multiqc_outputs_sample_first(tmp_path: Path) -> N
     )
 
     demux_rows = _read_tsv(mqc_dir / "bclconvert_demux_mqc.tsv")
-    assert demux_rows[0]["Sample"] == "run_a.L1.Omega_XTR_1-2-200_180.R1"
-    assert demux_rows[0]["sample_id"] == "Omega_XTR_1-2-200_180"
+    assert demux_rows[0]["Sample"] == "run_a.L1.Demo_Library_1.R1"
+    assert demux_rows[0]["sample_id"] == "Demo_Library_1"
     assert demux_rows[0]["reads"] == "1000"
 
     fastq_rows = _read_tsv(mqc_dir / "bclconvert_fastq_manifest_mqc.tsv")
-    assert fastq_rows[0]["Sample"] == "run_a.L1.Omega_XTR_1-2-200_180.RG001"
+    assert fastq_rows[0]["Sample"] == "run_a.L1.Demo_Library_1.RG001"
     assert fastq_rows[0]["read1_file"].endswith("_R1_001.fastq.gz")
 
     unknown_rows = _read_tsv(mqc_dir / "bclconvert_unknown_barcodes_mqc.tsv")
@@ -818,7 +887,7 @@ def test_prepare_bclconvert_demux_fastqc_inputs_makes_collision_safe_names(tmp_p
             "--fastq-list",
             str(fastq_list),
             "--run-id",
-            "20260514_LH01106_0009_B23TVLGLT4",
+            "EXAMPLE_SEQUENCING_RUN",
             "--input-dir",
             str(input_dir),
             "--manifest-out",
@@ -831,10 +900,10 @@ def test_prepare_bclconvert_demux_fastqc_inputs_makes_collision_safe_names(tmp_p
 
     rows = _read_tsv(manifest)
     assert [row["Sample"] for row in rows] == [
-        "20260514_LH01106_0009_B23TVLGLT4.L1.HG003.RG001.R1",
-        "20260514_LH01106_0009_B23TVLGLT4.L1.HG003.RG001.R2",
-        "20260514_LH01106_0009_B23TVLGLT4.L2.HG003.RG001.R1",
-        "20260514_LH01106_0009_B23TVLGLT4.L2.HG003.RG001.R2",
+        "EXAMPLE_SEQUENCING_RUN.L1.HG003.RG001.R1",
+        "EXAMPLE_SEQUENCING_RUN.L1.HG003.RG001.R2",
+        "EXAMPLE_SEQUENCING_RUN.L2.HG003.RG001.R1",
+        "EXAMPLE_SEQUENCING_RUN.L2.HG003.RG001.R2",
     ]
     assert len({row["fastqc_input"] for row in rows}) == len(rows)
     assert len({row["Sample"] for row in rows}) == len(rows)

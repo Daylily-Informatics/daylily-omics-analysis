@@ -15,11 +15,11 @@ def _load_rule_config(profile: str) -> dict:
 
 def test_cgt7p_uses_mgi_model_member_paths_in_both_profiles() -> None:
     expected_dnascope_model = (
-        "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/"
+        "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/"
         "DNAscopeMGIWGS2.1.bundle/dnascope.model"
     )
     expected_bwa_model = (
-        "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.02/bundles/"
+        "/fsx/references/runtime_assets/cached_envs/sentieon-genomics-202503.04/bundles/"
         "DNAscopeMGIWGS2.1.bundle/bwa.model"
     )
 
@@ -32,7 +32,7 @@ def test_cgt7p_uses_mgi_model_member_paths_in_both_profiles() -> None:
 
 def test_complete_genomics_cli_and_rule_maps_point_cgt7p_to_sentcg() -> None:
     common_smk = (REPO_ROOT / "workflow" / "rules" / "common.smk").read_text(encoding="utf-8")
-    day_run = (REPO_ROOT / "bin" / "day_run").read_text(encoding="utf-8")
+    day_run = (REPO_ROOT / "bin" / "dy_run").read_text(encoding="utf-8")
     registry = (
         REPO_ROOT / "config" / "workflow_target_aliases.tsv"
     ).read_text(encoding="utf-8")

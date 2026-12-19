@@ -1,0 +1,42 @@
+---
+$schema: http://json-schema.org/draft-04/schema#
+
+description: DayOA analysis unit table (one row per exact workflow identity).
+type: object
+additionalProperties: false
+properties:
+    ANALYSIS_UNIT_UID:
+        type: string
+        minLength: 1
+        description: Exact operator-supplied workflow identity; never constructed or rewritten.
+    ANALYSIS_UNIT_EUID: {type: string}
+    SAMPLEID: {type: string, minLength: 1}
+    DELIVERY_EUID: {type: string}
+    DELIVERY_PROFILE: {type: string}
+    CUSTOMER_DELIVERY_ID: {type: string}
+    SUBSAMPLE_PCT:
+        type: string
+        description: Optional per-analysis SR fraction in (0,1]; blank/na/1 means full depth.
+    ILMN_TRIM_READ_LENGTH:
+        type: string
+        description: Optional per-analysis short-read prefix length in bases; a positive integer keeps bases 1 through this length before sampling. Blank/na/None/0 disables trimming. Source-input values are not used as a fallback.
+    ULTIMA_SUBSAMPLE_PCT:
+        type: string
+        description: Optional per-analysis Ultima input-CRAM fraction; only a finite value strictly inside (0,1) activates, and every other value means full depth.
+    ONT_SUBSAMPLE_PCT:
+        type: string
+        description: Optional per-analysis ONT fraction in (0,1]; blank/na/1 means full depth.
+    ONT_FQ_START_HOUR:
+        type: string
+        description: Optional per-analysis ONT FASTQ elapsed-hour lower bound; required with ONT_FQ_END_HOUR; both blank means all supplied FASTQs.
+    ONT_FQ_END_HOUR:
+        type: string
+        description: Optional per-analysis ONT FASTQ elapsed-hour exclusive upper bound; required with ONT_FQ_START_HOUR; both blank means all supplied FASTQs.
+    ALIGNED_REF_UID: {type: string}
+    BWA_KMER: {type: string}
+    DEEP_MODEL: {type: string}
+    MERGE_SINGLE: {type: string}
+    ANALYSIS_UNIT_COMMENT: {type: string}
+required:
+    - ANALYSIS_UNIT_UID
+    - SAMPLEID

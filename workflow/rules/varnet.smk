@@ -292,6 +292,8 @@ rule produce_varn_vcf:  # TARGET: varn vcf
         "gatheredall.varn",
     threads: 4,
     priority: 48,
+    benchmark:
+        MDIR + "benchmarks/produce_varn_vcf.bench.tsv"
     log:
         "gatheredall.varn.log",
     conda:

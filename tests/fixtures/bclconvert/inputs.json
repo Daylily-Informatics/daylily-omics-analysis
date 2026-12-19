@@ -1,0 +1,406 @@
+{
+  "schema_version": "dayoa.analysis_inputs.v1",
+  "kind": "analysis",
+  "specimens": [
+    {
+      "SPECIMEN_ID": "fixture_1",
+      "SUBJECT_EUID": "fixture_subject_1",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    },
+    {
+      "SPECIMEN_ID": "fixture_2",
+      "SUBJECT_EUID": "fixture_subject_2",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    },
+    {
+      "SPECIMEN_ID": "fixture_3",
+      "SUBJECT_EUID": "fixture_subject_3",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    },
+    {
+      "SPECIMEN_ID": "fixture_4",
+      "SUBJECT_EUID": "fixture_subject_4",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    },
+    {
+      "SPECIMEN_ID": "fixture_5",
+      "SUBJECT_EUID": "fixture_subject_5",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    },
+    {
+      "SPECIMEN_ID": "fixture_6",
+      "SUBJECT_EUID": "fixture_subject_6",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    },
+    {
+      "SPECIMEN_ID": "fixture_7",
+      "SUBJECT_EUID": "fixture_subject_7",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    },
+    {
+      "SPECIMEN_ID": "fixture_8",
+      "SUBJECT_EUID": "fixture_subject_8",
+      "SAMPLESOURCE": "reference",
+      "SPECIMEN_TYPE": "reference",
+      "BIOLOGICAL_SEX": "unknown"
+    }
+  ],
+  "samples": [
+    {
+      "SAMPLEID": "Demo_Library_1",
+      "SPECIMEN_ID": "fixture_1",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_1"
+    },
+    {
+      "SAMPLEID": "Demo_Library_2",
+      "SPECIMEN_ID": "fixture_2",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_2"
+    },
+    {
+      "SAMPLEID": "Demo_Library_3",
+      "SPECIMEN_ID": "fixture_3",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_3"
+    },
+    {
+      "SAMPLEID": "Demo_Library_4",
+      "SPECIMEN_ID": "fixture_4",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_4"
+    },
+    {
+      "SAMPLEID": "Demo_Library_5",
+      "SPECIMEN_ID": "fixture_5",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_5"
+    },
+    {
+      "SAMPLEID": "Demo_Library_6",
+      "SPECIMEN_ID": "fixture_6",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_6"
+    },
+    {
+      "SAMPLEID": "Demo_Library_7",
+      "SPECIMEN_ID": "fixture_7",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_7"
+    },
+    {
+      "SAMPLEID": "Demo_Library_8",
+      "SPECIMEN_ID": "fixture_8",
+      "SAMPLECLASS": "research",
+      "SAMPLE_TYPE": "reference",
+      "SAMPLEUSE": "research",
+      "ORDER_TYPE": "test",
+      "CONCORDANCE_CONTROL_PATH": "",
+      "IS_POSITIVE_CONTROL": "false",
+      "IS_NEGATIVE_CONTROL": "false",
+      "EXTERNAL_SAMPLE_ID": "Demo_Library_8"
+    }
+  ],
+  "libraries": [
+    {
+      "LIBRARY_ID": "library_1",
+      "SAMPLEID": "Demo_Library_1",
+      "LIBPREP": "fixture"
+    },
+    {
+      "LIBRARY_ID": "library_2",
+      "SAMPLEID": "Demo_Library_2",
+      "LIBPREP": "fixture"
+    },
+    {
+      "LIBRARY_ID": "library_3",
+      "SAMPLEID": "Demo_Library_3",
+      "LIBPREP": "fixture"
+    },
+    {
+      "LIBRARY_ID": "library_4",
+      "SAMPLEID": "Demo_Library_4",
+      "LIBPREP": "fixture"
+    },
+    {
+      "LIBRARY_ID": "library_5",
+      "SAMPLEID": "Demo_Library_5",
+      "LIBPREP": "fixture"
+    },
+    {
+      "LIBRARY_ID": "library_6",
+      "SAMPLEID": "Demo_Library_6",
+      "LIBPREP": "fixture"
+    },
+    {
+      "LIBRARY_ID": "library_7",
+      "SAMPLEID": "Demo_Library_7",
+      "LIBPREP": "fixture"
+    },
+    {
+      "LIBRARY_ID": "library_8",
+      "SAMPLEID": "Demo_Library_8",
+      "LIBPREP": "fixture"
+    }
+  ],
+  "sequencing_inputs": [
+    {
+      "SEQUENCING_INPUT_UID": "source_1",
+      "LIBRARY_ID": "library_1",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "1",
+      "BARCODEID": "library_1",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_1_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_1_R2.fastq.gz"
+    },
+    {
+      "SEQUENCING_INPUT_UID": "source_2",
+      "LIBRARY_ID": "library_2",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "2",
+      "BARCODEID": "library_2",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_2_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_2_R2.fastq.gz"
+    },
+    {
+      "SEQUENCING_INPUT_UID": "source_3",
+      "LIBRARY_ID": "library_3",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "3",
+      "BARCODEID": "library_3",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_3_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_3_R2.fastq.gz"
+    },
+    {
+      "SEQUENCING_INPUT_UID": "source_4",
+      "LIBRARY_ID": "library_4",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "4",
+      "BARCODEID": "library_4",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_4_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_4_R2.fastq.gz"
+    },
+    {
+      "SEQUENCING_INPUT_UID": "source_5",
+      "LIBRARY_ID": "library_5",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "5",
+      "BARCODEID": "library_5",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_5_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_5_R2.fastq.gz"
+    },
+    {
+      "SEQUENCING_INPUT_UID": "source_6",
+      "LIBRARY_ID": "library_6",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "6",
+      "BARCODEID": "library_6",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_6_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_6_R2.fastq.gz"
+    },
+    {
+      "SEQUENCING_INPUT_UID": "source_7",
+      "LIBRARY_ID": "library_7",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "7",
+      "BARCODEID": "library_7",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_7_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_7_R2.fastq.gz"
+    },
+    {
+      "SEQUENCING_INPUT_UID": "source_8",
+      "LIBRARY_ID": "library_8",
+      "MODALITY": "sr",
+      "LAYOUT": "paired_fastq",
+      "RUNID": "EXAMPLE_RUN",
+      "EXPERIMENTID": "fixture",
+      "LANEID": "8",
+      "BARCODEID": "library_8",
+      "SEQ_PLATFORM": "NOVASEQ",
+      "SEQ_VENDOR": "ILMN",
+      "ILMN_R1_PATH": "/data/Demo_Library_8_R1.fastq.gz",
+      "ILMN_R2_PATH": "/data/Demo_Library_8_R2.fastq.gz"
+    }
+  ],
+  "analysis_units": [
+    {
+      "ANALYSIS_UNIT_UID": "unit_1",
+      "SAMPLEID": "Demo_Library_1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_2",
+      "SAMPLEID": "Demo_Library_2"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_3",
+      "SAMPLEID": "Demo_Library_3"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_4",
+      "SAMPLEID": "Demo_Library_4"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_5",
+      "SAMPLEID": "Demo_Library_5"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_6",
+      "SAMPLEID": "Demo_Library_6"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_7",
+      "SAMPLEID": "Demo_Library_7"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_8",
+      "SAMPLEID": "Demo_Library_8"
+    }
+  ],
+  "analysis_unit_inputs": [
+    {
+      "ANALYSIS_UNIT_UID": "unit_1",
+      "SEQUENCING_INPUT_UID": "source_1",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_2",
+      "SEQUENCING_INPUT_UID": "source_2",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_3",
+      "SEQUENCING_INPUT_UID": "source_3",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_4",
+      "SEQUENCING_INPUT_UID": "source_4",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_5",
+      "SEQUENCING_INPUT_UID": "source_5",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_6",
+      "SEQUENCING_INPUT_UID": "source_6",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_7",
+      "SEQUENCING_INPUT_UID": "source_7",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    },
+    {
+      "ANALYSIS_UNIT_UID": "unit_8",
+      "SEQUENCING_INPUT_UID": "source_8",
+      "ROLE": "sr",
+      "INPUT_ORDINAL": "1"
+    }
+  ],
+  "settings": {
+    "genome_build": "hg38"
+  },
+  "runs": [],
+  "sources": [],
+  "provenance": {}
+}

@@ -353,6 +353,8 @@ rule produce_deepug_vcf:  # TARGET: deep variant vcf
         "gatheredall.deep",
     threads: 4
     priority: 48
+    benchmark:
+        MDIR + "benchmarks/produce_deepug_vcf.bench.tsv"
     log:
         "gatheredall.deepug.log",
     conda:

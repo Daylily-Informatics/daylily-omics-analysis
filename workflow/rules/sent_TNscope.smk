@@ -274,6 +274,8 @@ rule produce_sent_TNscope_vcf:  # TARGET : Produce Sentieon TNscope somatic VCFs
         "gatheredall.senttn",
     threads: 4
     priority: 48
+    benchmark:
+        MDIR + "benchmarks/produce_sent_TNscope_vcf.bench.tsv"
     log:
         "gatheredall.senttn.log",
     conda:

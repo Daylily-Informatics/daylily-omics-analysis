@@ -11,6 +11,8 @@ rule manta_get_centos_env:
     priority: 30
     conda:
         "../envs/vanilla_v0.1.yaml"  #  "../envs/manta_uge_v0.2.yaml"
+    benchmark:
+        MDIR + "benchmarks/manta_get_centos_env.bench.tsv"
     log:
         MDIR + "logs/manta_get_centos_env.log"
     params:

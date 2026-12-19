@@ -24,7 +24,7 @@ RUNQC_ONT_CFG = RUNQC_CFG.get("ont", {})
 RUNQC_UG_CFG = RUNQC_CFG.get("ultima", {})
 RUNQC_ENV = _runqc_text(RUNQC_CFG, "env_yaml") or "../envs/run_qc_reports_v0.1.yaml"
 RUNQC_FASTQC_ENV = _runqc_text(RUNQC_CFG, "fastqc_env_yaml") or "../envs/fastqc_v0.1.yaml"
-RUNQC_MULTIQC_ENV = "../envs/multiqc_v0.1.yaml"
+RUNQC_MULTIQC_ENV = "../envs/multiqc_v0.2.yaml"
 
 RUNQC_ILMN_TARGET_REQUESTED = bool(
     _requested_targets()
@@ -230,7 +230,7 @@ rule illumina_run_qc_fetch_metric_subset:
         mkdir -p $(dirname {output.done:q}) $(dirname {log:q}) {params.source_run:q}
         : > {log:q}
         if [ -z {params.mode:q} ]; then
-            echo "config/runs.tsv is required for Illumina run QC" >> {log:q}
+            echo "A controller JSON runs record is required for Illumina run QC" >> {log:q}
             exit 2
         fi
         link_or_copy_required () {{
@@ -547,7 +547,7 @@ rule ont_run_qc_collect_summaries:
         mkdir -p $(dirname {output.summary_list:q}) $(dirname {log:q})
         : > {log:q}
         if [ -z {params.run_dir:q} ]; then
-            echo "config/runs.tsv with PLATFORM=ONT and RUN_DIR is required for mounted ONT run QC" >> {log:q}
+            echo "A controller JSON runs record with PLATFORM=ONT and RUN_DIR is required for mounted ONT run QC" >> {log:q}
             exit 2
         fi
         test -d {params.run_dir:q}
@@ -678,7 +678,7 @@ rule ont_demux_fastq_group_list:
         mkdir -p $(dirname {output.group_list:q}) $(dirname {log:q})
         : > {log:q}
         if [ -z {params.run_dir:q} ]; then
-            echo "config/runs.tsv with PLATFORM=ONT and RUN_DIR is required for ONT demux FASTQ QC" >> {log:q}
+            echo "A controller JSON runs record with PLATFORM=ONT and RUN_DIR is required for ONT demux FASTQ QC" >> {log:q}
             exit 2
         fi
         test -d {params.run_dir:q}
@@ -820,7 +820,7 @@ rule ultima_demux_fastq_group_list:
         mkdir -p $(dirname {output.group_list:q}) $(dirname {log:q})
         : > {log:q}
         if [ -z {params.run_dir:q} ]; then
-            echo "config/runs.tsv with PLATFORM=ULTIMA and RUN_DIR is required for Ultima demux FASTQ QC" >> {log:q}
+            echo "A controller JSON runs record with PLATFORM=ULTIMA and RUN_DIR is required for Ultima demux FASTQ QC" >> {log:q}
             exit 2
         fi
         test -d {params.run_dir:q}

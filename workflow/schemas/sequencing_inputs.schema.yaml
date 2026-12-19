@@ -1,0 +1,90 @@
+---
+$schema: http://json-schema.org/draft-04/schema#
+
+description: DayOA sequencing input table (one row per explicit run/file bundle).
+type: object
+additionalProperties: false
+properties:
+    SEQUENCING_INPUT_UID: {type: string, minLength: 1}
+    POOL_TUBE_EUID: {type: string}
+    SEQUENCING_RUN_EUID: {type: string}
+    SOURCE_ARTIFACT_EUID: {type: string}
+    LIBRARY_ID: {type: string}
+    SOURCE_PROVENANCE_KIND:
+        type: string
+        enum: ['', physical_library, ultima_native_run_sample]
+    SAMPLEID: {type: string}
+    NATIVE_POOL_ID: {type: string}
+    MODALITY:
+        type: string
+        enum: [sr, lr]
+    LAYOUT:
+        type: string
+        enum: [paired_fastq, single_fastq, aligned_bam, aligned_cram, vcf]
+    RUNID: {type: string, minLength: 1}
+    EXPERIMENTID: {type: string}
+    LANEID: {type: string}
+    BARCODEID: {type: string, minLength: 1}
+    SEQ_PLATFORM: {type: string}
+    SEQ_VENDOR: {type: string, minLength: 1}
+    ILMN_R1_PATH: {type: string}
+    ILMN_R2_PATH: {type: string}
+    PACBIO_R1_PATH: {type: string}
+    PACBIO_R2_PATH: {type: string}
+    ONT_R1_PATH: {type: string}
+    ONT_R2_PATH: {type: string}
+    UG_R1_PATH: {type: string}
+    UG_R2_PATH: {type: string}
+    ILMN_TRIM_READ_LENGTH: {type: string}
+    LONGREADTRIM_READ_LENGTH: {type: string}
+    LONGREADTRIM_MODE: {type: string}
+    ONT_BAM: {type: string}
+    ONT_BAM_ALIGNER: {type: string}
+    ONT_BAM_SNV_CALLER: {type: string}
+    ONT_CRAM: {type: string}
+    ONT_CRAM_ALIGNER: {type: string}
+    ONT_CRAM_SNV_CALLER: {type: string}
+    ROCHE_BAM: {type: string}
+    ROCHE_BAM_ALIGNER: {type: string}
+    ROCHE_BAM_SNV_CALLER: {type: string}
+    ROCHE_DOWNSAMPLE_RATIO: {type: string}
+    ULTIMA_CRAM: {type: string}
+    ULTIMA_CRAM_ALIGNER: {type: string}
+    ULTIMA_CRAM_SNV_CALLER: {type: string}
+    PB_BAM: {type: string}
+    PB_BAM_ALIGNER: {type: string}
+    PB_BAM_SNV_CALLER: {type: string}
+    SR_VCF_PATH: {type: string}
+    LR_VCF_PATH: {type: string}
+    SEQUENCING_INPUT_COMMENT: {type: string}
+oneOf:
+    - properties:
+          SOURCE_PROVENANCE_KIND: {enum: ['', physical_library]}
+          LIBRARY_ID: {minLength: 1}
+          EXPERIMENTID: {minLength: 1}
+          LANEID: {minLength: 1}
+          SEQ_PLATFORM: {minLength: 1}
+          SAMPLEID: {enum: ['']}
+          NATIVE_POOL_ID: {enum: ['']}
+    - required: [SOURCE_PROVENANCE_KIND, SAMPLEID, NATIVE_POOL_ID, ULTIMA_CRAM, ULTIMA_CRAM_ALIGNER]
+      properties:
+          SOURCE_PROVENANCE_KIND: {enum: [ultima_native_run_sample]}
+          SAMPLEID: {minLength: 1}
+          LIBRARY_ID: {enum: ['']}
+          NATIVE_POOL_ID: {minLength: 1}
+          MODALITY: {enum: [sr]}
+          LAYOUT: {enum: [aligned_cram]}
+          SEQ_VENDOR: {enum: [ULTIMA]}
+          ULTIMA_CRAM: {minLength: 1}
+          ULTIMA_CRAM_ALIGNER: {enum: [ug]}
+required:
+    - SEQUENCING_INPUT_UID
+    - LIBRARY_ID
+    - MODALITY
+    - LAYOUT
+    - RUNID
+    - EXPERIMENTID
+    - LANEID
+    - BARCODEID
+    - SEQ_PLATFORM
+    - SEQ_VENDOR

@@ -21,10 +21,10 @@ dependencies:
   - tabix
   - fd-find
   - graphviz
-  - nodejs
+  - nodejs=22.23.1
   - yq
   - pip:
-    - git+https://github.com/Daylily-Informatics/snakemake.git@7.25.0a113
+    - git+https://github.com/Daylily-Informatics/snakemake.git@7.25.115
     - wrapt
     - chromedriver-binary-auto
     - rgbw-colorspace-converter

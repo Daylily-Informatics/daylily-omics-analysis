@@ -5,16 +5,20 @@ use-conda: true
 conda-frontend: conda
 conda-prefix: "/fsx/resources/environments/conda/USER_REGSUB/HOSTNAME"
 force-use-threads: true
-restart-times: 0  
+restart-times: 1
 cores: 8
 scheduler: greedy
 jobs: 1
-restart-times: 0
+restart-times: 1
 max-jobs-per-second: 5
 max-status-checks-per-second: 10
 stats: "day_stats.json"
+envvars:
+  - SENTIEON_LICENSE
+  - APPTAINERENV_SENTIEON_LICENSE
+  - SINGULARITYENV_SENTIEON_LICENSE
 use-singularity: true
-singularity-args: "  -B /fsx:/fsx -B /tmp:/tmp -B $PWD/:$PWD -B /dev/fd:/dev/fd  -B /dev/shm:$PWD/resources/dev/shm -B /dev/shm:/dev/shm "
+singularity-args: "  -B /fsx:/fsx -B /tmp:/tmp -B $PWD/:$PWD -B /dev/fd:/dev/fd  -B /dev/shm:$PWD/resources/dev/shm -B /dev/shm:/dev/shm $(if [ -d /scratch ]; then printf '%s' '-B /scratch:/scratch'; fi) "
 singularity-prefix: "/fsx/resources/environments/containers/USER_REGSUB/HOSTNAME"
 
  

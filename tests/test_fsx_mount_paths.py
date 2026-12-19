@@ -47,7 +47,7 @@ def test_active_tracked_files_use_current_dyec_mount_contract() -> None:
 
 def test_giab_hg38_concordance_data_stays_on_reference_annotations_mount() -> None:
     manifest = _read_text("giab_30x_hg38_analysis_manifest.csv")
-    template = _read_text("etc/analysis_samples_template.tsv")
+    template = _read_text("tests/fixtures/giab7_ilmn_5x/samples.tsv")
 
     for sample_id in ("HG001", "HG002", "HG003", "HG004", "HG005", "HG006", "HG007"):
         assert f"{GIAB_HG38_TRUTH_ROOT}/{sample_id}/" in manifest

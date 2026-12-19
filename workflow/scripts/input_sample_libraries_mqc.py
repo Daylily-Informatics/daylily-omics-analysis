@@ -95,7 +95,7 @@ def _sample_index(sample_records: list[dict[str, str]]) -> dict[str, dict[str, s
         by_sample[sampleid] = row
     if duplicate_sampleids:
         raise ValueError(
-            "samples.tsv contains duplicate SAMPLEID values: "
+            "samples contains duplicate SAMPLEID values: "
             + ", ".join(sorted(duplicate_sampleids))
         )
     return by_sample
@@ -108,7 +108,7 @@ def build_input_sample_libraries_mqc_table(
     unit_records,
     added_by_snakemake: bool,
 ) -> tuple[list[str], list[dict[str, str]]]:
-    """Return fieldnames and rows for a MultiQC-ready samples/units union."""
+    """Return fieldnames and rows for a MultiQC-ready samples and resolved analysis units."""
     meta_rows, meta_columns = _records_and_columns(metadata, frame_name="metadata")
     sample_rows, sample_columns = _records_and_columns(
         sample_records, frame_name="sample_records"
@@ -138,7 +138,7 @@ def build_input_sample_libraries_mqc_table(
     )
     if missing_sampleids:
         raise ValueError(
-            "units.tsv contains SAMPLEID values missing from samples.tsv: "
+            "analysis_units contains SAMPLEID values missing from samples: "
             + ", ".join(missing_sampleids)
         )
 

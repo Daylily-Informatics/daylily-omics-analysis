@@ -12,6 +12,7 @@ supporting_files:   ## All of this structure was for an exploratory, now depreca
       fasta:
         class: file_no_suffix_star
         name: /fsx/references/genomic_data/organism_references/H_sapiens/b37/human_1kg_v37/human_1kg_v37.fasta
+        prodv3_mem_index_prefix: /fsx/references/genomic_data/organism_references/H_sapiens/b37/human_1kg_v37/indexes/bwa-mem2-2.3/human_1kg_v37.fasta
         bed: /fsx/references/genomic_data/organism_references/H_sapiens/b37/human_1kg_v37/human_1kg_v37.bed
       bed:
         class: file_no_suffix_star

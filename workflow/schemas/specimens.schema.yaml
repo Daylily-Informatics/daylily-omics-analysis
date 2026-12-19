@@ -1,0 +1,47 @@
+---
+$schema: http://json-schema.org/draft-04/schema#
+
+description: DayOA specimen table (one row per biological biospecimen).
+type: object
+additionalProperties: false
+properties:
+    SPECIMEN_ID:
+        type: string
+        minLength: 1
+        description: Exact operator-supplied biospecimen key. DayOA never rewrites it.
+    SPECIMEN_EUID:
+        type: string
+        description: Persisted owning-service specimen EUID; DayOA never constructs it.
+    SUBJECT_EUID:
+        type: string
+        minLength: 1
+        pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+        description: >-
+            Required owner-supplied subject identity, including patients and
+            non-patient donors. May repeat across specimens from the same subject.
+            DayOA preserves the value and never creates or infers it.
+    SAMPLESOURCE:
+        type: string
+    SPECIMEN_TYPE:
+        type: string
+    EXTERNAL_SPECIMEN_ID:
+        type: string
+    BIOLOGICAL_SEX:
+        type: string
+        description: >-
+            Reported sex retained as provenance and independent QC evidence.
+            It never silently selects caller behavior.
+    N_X:
+        type: string
+        description: Reported/provenance chromosome count; never used for caller routing.
+    N_Y:
+        type: string
+        description: Reported/provenance chromosome count; never used for caller routing.
+    SPECIMEN_COMMENT:
+        type: string
+required:
+    - SPECIMEN_ID
+    - SUBJECT_EUID
+    - SAMPLESOURCE
+    - SPECIMEN_TYPE
+    - BIOLOGICAL_SEX
