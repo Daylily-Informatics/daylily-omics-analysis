@@ -115,14 +115,23 @@ def test_day_run_failed_snakemake_writes_marker_and_exits_nonzero(
 ) -> None:
     from analysis_fixture import write_inputs
     fakebin = tmp_path / "fakebin"
-    profile = tmp_path / "profile"
     fake_tmp = tmp_path / "daytmp"
     day_root = tmp_path / "daylily-omics-analysis"
+    profile = day_root / "config/day_profiles/test"
     fakebin.mkdir()
-    profile.mkdir()
-    day_root.mkdir()
-    (day_root / "config").mkdir()
+    profile.mkdir(parents=True)
     inputs = write_inputs(day_root / "config/controller_analysis_units_inputs.json", ["HG002"])
+    document = json.loads(inputs.read_text(encoding="utf-8"))
+    document["settings"]["recipe_generation"] = "prodv3"
+    inputs.write_text(json.dumps(document), encoding="utf-8")
+    for layer in (
+        "global.yaml", "global_AWSPC.yaml", "supporting_files/hg38_supporting_files.yaml",
+        "day_profiles/prodv3_defaults.yaml", "day_profiles/prodv3_alignment.yaml",
+        "prodv3_sentieon.yaml", "prodv3_cpu_tools.yaml",
+    ):
+        layer_path = day_root / "config" / layer
+        layer_path.parent.mkdir(parents=True, exist_ok=True)
+        layer_path.write_text("{}\n", encoding="utf-8")
     for git_args in (
         ["init", "-q", "-b", "fixture"],
         ["-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-qm", "Fixture", "--allow-empty"],
@@ -185,6 +194,7 @@ DY_IS0=
         "PATH": f"{fakebin}:{os.environ['PATH']}",
         "DAY_ROOT": str(day_root),
         "DAY_PROFILE": "test",
+        "DAY_BIOME": "AWSPC",
         "DAY_PROFILE_DIR": str(profile),
         "DAY_GENOME_BUILD": "hg38",
         "DAY_TEST_TMPDIR": str(fake_tmp),
@@ -206,7 +216,7 @@ DY_IS0=
         check=False,
     )
 
-    assert result.returncode == 17
+    assert result.returncode == 17, result.stderr
     assert (day_root / "daylily.failed_run").read_text(encoding="utf-8").strip()
     assert not (day_root / "daylily.successful_run").exists()
     assert (day_root / "pipeline_details.md").is_file()
